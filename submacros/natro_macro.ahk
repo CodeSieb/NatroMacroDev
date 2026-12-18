@@ -510,6 +510,25 @@ nm_importConfig()
 		, "FieldDriftCheck2", 1
 		, "FieldDriftCheck3", 1
 		, "CurrentFieldNum", 1)
+	local slot
+	loop MaxGatherFields - 3 { ; defaults for the extra gather slots (4 and up)
+		slot := A_Index + 3
+		config["Gather"]["FieldName" slot] := "None"
+		config["Gather"]["FieldPattern" slot] := "Lines"
+		config["Gather"]["FieldPatternSize" slot] := "M"
+		config["Gather"]["FieldPatternReps" slot] := 3
+		config["Gather"]["FieldPatternShift" slot] := 0
+		config["Gather"]["FieldPatternInvertFB" slot] := 0
+		config["Gather"]["FieldPatternInvertLR" slot] := 0
+		config["Gather"]["FieldUntilMins" slot] := 15
+		config["Gather"]["FieldUntilPack" slot] := 95
+		config["Gather"]["FieldReturnType" slot] := "Walk"
+		config["Gather"]["FieldSprinklerLoc" slot] := "Center"
+		config["Gather"]["FieldSprinklerDist" slot] := 10
+		config["Gather"]["FieldRotateDirection" slot] := "None"
+		config["Gather"]["FieldRotateTimes" slot] := 1
+		config["Gather"]["FieldDriftCheck" slot] := 1
+	}
 
 	config["Collect"] := Map("ClockCheck", 1
 		, "LastClock", 1
@@ -925,6 +944,7 @@ nm_importConfig()
 	local file := FileOpen(inipath, "w-d")
 	file.Write(ini), file.Close()
 }
+global MaxGatherFields := 7 ; number of gather field slots in the Gather tab rotation
 nm_importConfig()
 
 nm_ReadIni(path)
@@ -1837,8 +1857,8 @@ nm_importFieldDefaults()
 		nm_LoadFieldDefaults()
 
 	; reset pattern to default if not exist
-	global FieldPattern1, FieldPattern2, FieldPattern3
-	loop 3 {
+	global FieldPattern1, FieldPattern2, FieldPattern3, FieldPattern4, FieldPattern5, FieldPattern6, FieldPattern7
+	loop MaxGatherFields {
 		i := A_Index
 		if (FieldName%i% != "None") {
 			for pattern in patternlist
@@ -2613,7 +2633,9 @@ MainGui.Add("Text", "x126 y25 w205 +center +BackgroundTrans", "Pattern")
 MainGui.Add("Text", "x331 y25 w83 +center +BackgroundTrans", "Until")
 MainGui.Add("Text", "x414 y25 w86 +center +BackgroundTrans", "Sprinkler")
 MainGui.SetFont("s8 cDefault Norm", "Tahoma")
-MainGui.Add("Text", "x2 y39 w124 +center +BackgroundTrans", "Field Rotation")
+MainGui.Add("Button", "x4 y37 w12 h16 vGatherPagePrev", "<").OnEvent("Click", nm_GatherPage)
+MainGui.Add("Text", "x16 y39 w96 +center +BackgroundTrans vGatherPageText", "Fields 1-3")
+MainGui.Add("Button", "x112 y37 w12 h16 vGatherPageNext", ">").OnEvent("Click", nm_GatherPage)
 MainGui.Add("Text", "x126 y25 w1 h206 0x7") ; 0x7 = SS_BLACKFRAME - faster drawing of lines since no text rendered
 MainGui.Add("Text", "x130 y39 w112 +center +BackgroundTrans", "Pattern Shape")
 MainGui.Add("Text", "x253 y39 w100 +BackgroundTrans", "Length")
@@ -2627,142 +2649,97 @@ MainGui.Add("Text", "x5 y53 w492 h2 0x7")
 MainGui.Add("Text", "xp y115 wp h1 0x7")
 MainGui.Add("Text", "xp yp+60 wp h1 0x7")
 MainGui.Add("Text", "xp yp+60 wp h1 0x7")
-MainGui.SetFont("w700")
-MainGui.Add("Text", "x4 y61 w10 +BackgroundTrans", "1:")
-MainGui.Add("Text", "xp yp+60 wp +BackgroundTrans", "2:")
-MainGui.Add("Text", "xp yp+60 wp +BackgroundTrans", "3:")
-MainGui.SetFont("s8 cDefault Norm", "Tahoma")
 
-(GuiCtrl := MainGui.Add("DropDownList", "x18 y57 w106 Disabled vFieldName1", fieldnamelist)).Text := FieldName1, GuiCtrl.OnEvent("Change", nm_FieldSelect1)
-SetLoadingProgress(3)
-(GuiCtrl := MainGui.Add("DropDownList", "xp yp+60 wp Disabled vFieldName2", ["None"])).Add(fieldnamelist), GuiCtrl.Text := FieldName2, GuiCtrl.OnEvent("Change", nm_FieldSelect2)
-SetLoadingProgress(6)
-(GuiCtrl := MainGui.Add("DropDownList", "xp yp+60 wp Disabled vFieldName3", ["None"])).Add(fieldnamelist), GuiCtrl.Text := FieldName3, GuiCtrl.OnEvent("Change", nm_FieldSelect3)
-SetLoadingProgress(9)
-
-hBM := Gdip_CreateHBITMAPFromBitmap(bitmaps["savefielddisabled"])
-MainGui.Add("Picture", "x2 y86 w18 h18 Disabled vSaveFieldDefault1", "HBITMAP:*" hBM).OnEvent("Click", nm_SaveFieldDefault)
-MainGui.Add("Picture", "xp yp+60 wp hp Disabled vSaveFieldDefault2", "HBITMAP:*" hBM).OnEvent("Click", nm_SaveFieldDefault)
-MainGui.Add("Picture", "xp yp+60 wp hp Disabled vSaveFieldDefault3", "HBITMAP:*" hBM).OnEvent("Click", nm_SaveFieldDefault)
-DllCall("DeleteObject", "ptr", hBM)
-
-(GuiCtrl := MainGui.Add("CheckBox", "x65 y83 w50 +Center Disabled vFieldDriftCheck1 Checked" FieldDriftCheck1, "Drift`nComp")).Section := "Gather", GuiCtrl.OnEvent("Click", nm_saveConfig)
-(GuiCtrl := MainGui.Add("CheckBox", "xp yp+60 wp +Center Disabled vFieldDriftCheck2 Checked" FieldDriftCheck2, "Drift`nComp")).Section := "Gather", GuiCtrl.OnEvent("Click", nm_saveConfig)
-(GuiCtrl := MainGui.Add("CheckBox", "xp yp+60 wp +Center Disabled vFieldDriftCheck3 Checked" FieldDriftCheck3, "Drift`nComp")).Section := "Gather", GuiCtrl.OnEvent("Click", nm_saveConfig)
-
-MainGui.Add("Button", "x115 y89 w9 h14 Disabled vFDCHelp1", "?").OnEvent("Click", nm_FDCHelp)
-MainGui.Add("Button", "xp yp+60 w9 h14 Disabled vFDCHelp2", "?").OnEvent("Click", nm_FDCHelp)
-MainGui.Add("Button", "xp yp+60 w9 h14 Disabled vFDCHelp3", "?").OnEvent("Click", nm_FDCHelp)
-
-MainGui.Add("Button", "x22 y82 h14 w40 Disabled vCopyGather1", "Copy").OnEvent("Click", nm_CopyGatherSettings)
-MainGui.Add("Button", "xp yp+15 hp wp Disabled vPasteGather1", "Paste").OnEvent("Click", nm_PasteGatherSettings)
-MainGui.Add("Button", "xp yp+45 hp wp Disabled vCopyGather2", "Copy").OnEvent("Click", nm_CopyGatherSettings)
-MainGui.Add("Button", "xp yp+15 hp wp Disabled vPasteGather2", "Paste").OnEvent("Click", nm_PasteGatherSettings)
-MainGui.Add("Button", "xp yp+45 hp wp Disabled vCopyGather3", "Copy").OnEvent("Click", nm_CopyGatherSettings)
-MainGui.Add("Button", "xp yp+15 hp wp Disabled vPasteGather3", "Paste").OnEvent("Click", nm_PasteGatherSettings)
-
-(GuiCtrl := MainGui.Add("DropDownList", "x129 y57 w112 Disabled vFieldPattern1", patternlist)).Text := FieldPattern1
-GuiCtrl.Section := "Gather", GuiCtrl.OnEvent("Change", nm_saveConfig), SetLoadingProgress(12)
-(GuiCtrl := MainGui.Add("DropDownList", "xp yp+60 wp Disabled vFieldPattern2", patternlist)).Text := FieldPattern2
-GuiCtrl.Section := "Gather", GuiCtrl.OnEvent("Change", nm_saveConfig), SetLoadingProgress(15)
-(GuiCtrl := MainGui.Add("DropDownList", "xp yp+60 wp Disabled vFieldPattern3", patternlist)).Text := FieldPattern3
-GuiCtrl.Section := "Gather", GuiCtrl.OnEvent("Change", nm_saveConfig), SetLoadingProgress(18)
-
+; gather field slots: 3 rows are shown at a time, the page buttons above switch between slots 1-3, 4-6 and 7
 FieldPatternSizeArr := Map("XS",1, "S",2, "M",3, "L",4, "XL",5)
-MainGui.Add("Text", "x254 y60 h16 w12 0x201 +Center +BackgroundTrans vFieldPatternSize1", FieldPatternSize1)
-MainGui.Add("UpDown", "xp+14 yp h16 -16 Range1-5 Disabled vFieldPatternSize1UpDown", FieldPatternSizeArr[FieldPatternSize1]).OnEvent("Change", nm_FieldPatternSize)
-MainGui.Add("Text", "x254 yp+60 h16 w12 0x201 +Center +BackgroundTrans vFieldPatternSize2", FieldPatternSize2)
-MainGui.Add("UpDown", "xp+14 yp h16 -16 Range1-5 Disabled vFieldPatternSize2UpDown", FieldPatternSizeArr[FieldPatternSize2]).OnEvent("Change", nm_FieldPatternSize)
-MainGui.Add("Text", "x254 yp+60 h16 w12 0x201 +Center +BackgroundTrans vFieldPatternSize3", FieldPatternSize3)
-MainGui.Add("UpDown", "xp+14 yp h16 -16 Range1-5 Disabled vFieldPatternSize3UpDown", FieldPatternSizeArr[FieldPatternSize3]).OnEvent("Change", nm_FieldPatternSize)
+GatherPage := 1, GatherSlotCtrls := []
+hBM := Gdip_CreateHBITMAPFromBitmap(bitmaps["savefielddisabled"])
+loop MaxGatherFields {
+	gs_i := A_Index, gs_y := 60 * Mod(gs_i - 1, 3), gs_h := (gs_i > 3) ? " Hidden" : ""
+	GatherSlotCtrls.Push(gs_c := [])
 
-MainGui.Add("Text", "x294 y60 w28 h16 0x201 +Center")
-(GuiCtrl := MainGui.Add("UpDown", "Range1-9 Disabled vFieldPatternReps1", FieldPatternReps1)).Section := "Gather", GuiCtrl.OnEvent("Change", nm_saveConfig)
-MainGui.Add("Text", "xp yp+60 wp h16 0x201 +Center")
-(GuiCtrl := MainGui.Add("UpDown", "Range1-9 Disabled vFieldPatternReps2", FieldPatternReps2)).Section := "Gather", GuiCtrl.OnEvent("Change", nm_saveConfig)
-MainGui.Add("Text", "xp yp+60 wp h16 0x201 +Center")
-(GuiCtrl := MainGui.Add("UpDown", "Range1-9 Disabled vFieldPatternReps3", FieldPatternReps3)).Section := "Gather", GuiCtrl.OnEvent("Change", nm_saveConfig)
+	MainGui.SetFont("w700")
+	gs_c.Push(MainGui.Add("Text", "x4 y" 61+gs_y " w10 +BackgroundTrans" gs_h, gs_i ":"))
+	MainGui.SetFont("s8 cDefault Norm", "Tahoma")
 
-(GuiCtrl := MainGui.Add("CheckBox", "x129 y82 Disabled vFieldPatternShift1 Checked" FieldPatternShift1, "Gather w/Shift-Lock")).Section := "Gather", GuiCtrl.OnEvent("Click", nm_saveConfig)
-(GuiCtrl := MainGui.Add("CheckBox", "xp yp+60 Disabled vFieldPatternShift2 Checked" FieldPatternShift2, "Gather w/Shift-Lock")).Section := "Gather", GuiCtrl.OnEvent("Click", nm_saveConfig)
-(GuiCtrl := MainGui.Add("CheckBox", "xp yp+60 Disabled vFieldPatternShift3 Checked" FieldPatternShift3, "Gather w/Shift-Lock")).Section := "Gather", GuiCtrl.OnEvent("Click", nm_saveConfig)
+	gs_c.Push(GuiCtrl := MainGui.Add("DropDownList", "x18 y" 57+gs_y " w106 Disabled vFieldName" gs_i gs_h, (gs_i = 1) ? fieldnamelist : ["None"]))
+	(gs_i > 1) && GuiCtrl.Add(fieldnamelist)
+	GuiCtrl.Text := FieldName%gs_i%, GuiCtrl.OnEvent("Change", nm_FieldSelect.Bind(gs_i))
 
-MainGui.Add("Text", "x132 y97", "Invert:")
-MainGui.Add("Text", "xp yp+60", "Invert:")
-MainGui.Add("Text", "xp yp+60", "Invert:")
-(GuiCtrl := MainGui.Add("CheckBox", "x171 y97 Disabled vFieldPatternInvertFB1 Checked" FieldPatternInvertFB1, "F/B")).Section := "Gather", GuiCtrl.OnEvent("Click", nm_saveConfig)
-(GuiCtrl := MainGui.Add("CheckBox", "xp yp+60 Disabled vFieldPatternInvertFB2 Checked" FieldPatternInvertFB2, "F/B")).Section := "Gather", GuiCtrl.OnEvent("Click", nm_saveConfig)
-(GuiCtrl := MainGui.Add("CheckBox", "xp yp+60 Disabled vFieldPatternInvertFB3 Checked" FieldPatternInvertFB3, "F/B")).Section := "Gather", GuiCtrl.OnEvent("Click", nm_saveConfig)
-(GuiCtrl := MainGui.Add("CheckBox", "x208 y97 Disabled vFieldPatternInvertLR1 Checked" FieldPatternInvertLR1, "L/R")).Section := "Gather", GuiCtrl.OnEvent("Click", nm_saveConfig)
-(GuiCtrl := MainGui.Add("CheckBox", "xp yp+60 Disabled vFieldPatternInvertLR2 Checked" FieldPatternInvertLR2, "L/R")).Section := "Gather", GuiCtrl.OnEvent("Click", nm_saveConfig)
-(GuiCtrl := MainGui.Add("CheckBox", "xp yp+60 Disabled vFieldPatternInvertLR3 Checked" FieldPatternInvertLR3, "L/R")).Section := "Gather", GuiCtrl.OnEvent("Click", nm_saveConfig)
-SetLoadingProgress(22)
+	gs_c.Push(MainGui.Add("Picture", "x2 y" 86+gs_y " w18 h18 Disabled vSaveFieldDefault" gs_i gs_h, "HBITMAP:*" hBM))
+	gs_c[-1].OnEvent("Click", nm_SaveFieldDefault)
 
-MainGui.Add("Text", "x251 y79 +BackgroundTrans +Center", "Rotate Camera:")
-MainGui.Add("Text", "xp yp+60 +BackgroundTrans +Center", "Rotate Camera:")
-MainGui.Add("Text", "xp yp+60 +BackgroundTrans +Center", "Rotate Camera:")
-MainGui.Add("Text", "x258 y96 w31 +Center +BackgroundTrans vFieldRotateDirection1", FieldRotateDirection1)
-MainGui.Add("Button", "xp-12 yp-1 w12 h16 Disabled vFRD1Left", "<").OnEvent("Click", nm_FieldRotateDirection)
-MainGui.Add("Button", "xp+42 yp w12 h16 Disabled vFRD1Right", ">").OnEvent("Click", nm_FieldRotateDirection)
-MainGui.Add("Text", "x258 yp+61 w31 +Center +BackgroundTrans vFieldRotateDirection2", FieldRotateDirection2)
-MainGui.Add("Button", "xp-12 yp-1 w12 h16 Disabled vFRD2Left", "<").OnEvent("Click", nm_FieldRotateDirection)
-MainGui.Add("Button", "xp+42 yp w12 h16 Disabled vFRD2Right", ">").OnEvent("Click", nm_FieldRotateDirection)
-MainGui.Add("Text", "x258 yp+61 w31 +Center +BackgroundTrans vFieldRotateDirection3", FieldRotateDirection3)
-MainGui.Add("Button", "xp-12 yp-1 w12 h16 Disabled vFRD3Left", "<").OnEvent("Click", nm_FieldRotateDirection)
-MainGui.Add("Button", "xp+42 yp w12 h16 Disabled vFRD3Right", ">").OnEvent("Click", nm_FieldRotateDirection)
+	gs_c.Push(GuiCtrl := MainGui.Add("CheckBox", "x65 y" 83+gs_y " w50 +Center Disabled vFieldDriftCheck" gs_i " Checked" FieldDriftCheck%gs_i% gs_h, "Drift`nComp"))
+	GuiCtrl.Section := "Gather", GuiCtrl.OnEvent("Click", nm_saveConfig)
+	gs_c.Push(MainGui.Add("Button", "x115 y" 89+gs_y " w9 h14 Disabled vFDCHelp" gs_i gs_h, "?"))
+	gs_c[-1].OnEvent("Click", nm_FDCHelp)
 
-MainGui.Add("Text", "x301 y95 w28 h16 0x201 +Center")
-(GuiCtrl := MainGui.Add("UpDown", "Range1-4 Disabled vFieldRotateTimes1", FieldRotateTimes1)).Section := "Gather", GuiCtrl.OnEvent("Change", nm_saveConfig)
-MainGui.Add("Text", "xp yp+60 wp h16 0x201 +Center")
-(GuiCtrl := MainGui.Add("UpDown", "Range1-4 Disabled vFieldRotateTimes2", FieldRotateTimes2)).Section := "Gather", GuiCtrl.OnEvent("Change", nm_saveConfig)
-MainGui.Add("Text", "xp yp+60 wp h16 0x201 +Center")
-(GuiCtrl := MainGui.Add("UpDown", "Range1-4 Disabled vFieldRotateTimes3", FieldRotateTimes3)).Section := "Gather", GuiCtrl.OnEvent("Change", nm_saveConfig)
+	gs_c.Push(MainGui.Add("Button", "x22 y" 82+gs_y " h14 w40 Disabled vCopyGather" gs_i gs_h, "Copy"))
+	gs_c[-1].OnEvent("Click", nm_CopyGatherSettings)
+	gs_c.Push(MainGui.Add("Button", "x22 y" 97+gs_y " h14 w40 Disabled vPasteGather" gs_i gs_h, "Paste"))
+	gs_c[-1].OnEvent("Click", nm_PasteGatherSettings)
 
-(GuiCtrl := MainGui.Add("Edit", "x334 y58 w36 h20 limit4 number Disabled vFieldUntilMins1", ValidateInt(&FieldUntilMins1, 10))).Section := "Gather", GuiCtrl.OnEvent("Change", nm_saveConfig)
-(GuiCtrl := MainGui.Add("Edit", "xp yp+60 wp h20 limit4 number Disabled vFieldUntilMins2", ValidateInt(&FieldUntilMins2, 10))).Section := "Gather", GuiCtrl.OnEvent("Change", nm_saveConfig)
-(GuiCtrl := MainGui.Add("Edit", "xp yp+60 wp h20 limit4 number Disabled vFieldUntilMins3", ValidateInt(&FieldUntilMins3, 10))).Section := "Gather", GuiCtrl.OnEvent("Change", nm_saveConfig)
+	gs_c.Push(GuiCtrl := MainGui.Add("DropDownList", "x129 y" 57+gs_y " w112 Disabled vFieldPattern" gs_i gs_h, patternlist))
+	GuiCtrl.Text := FieldPattern%gs_i%, GuiCtrl.Section := "Gather", GuiCtrl.OnEvent("Change", nm_saveConfig)
 
-MainGui.Add("Text", "x375 y60 h16 w16 0x201 +Center +BackgroundTrans vFieldUntilPack1", FieldUntilPack1)
-MainGui.Add("UpDown", "xp+18 yp h16 -16 Range1-20 Disabled vFieldUntilPack1UpDown", FieldUntilPack1//5).OnEvent("Change", nm_FieldUntilPack)
-MainGui.Add("Text", "x375 yp+60 h16 w16 0x201 +Center +BackgroundTrans vFieldUntilPack2", FieldUntilPack2)
-MainGui.Add("UpDown", "xp+18 yp h16 -16 Range1-20 Disabled vFieldUntilPack2UpDown", FieldUntilPack2//5).OnEvent("Change", nm_FieldUntilPack)
-MainGui.Add("Text", "x375 yp+60 h16 w16 0x201 +Center +BackgroundTrans vFieldUntilPack3", FieldUntilPack3)
-MainGui.Add("UpDown", "xp+18 yp h16 -16 Range1-20 Disabled vFieldUntilPack3UpDown", FieldUntilPack3//5).OnEvent("Change", nm_FieldUntilPack)
-SetLoadingProgress(24)
+	gs_c.Push(MainGui.Add("Text", "x254 y" 60+gs_y " h16 w12 0x201 +Center +BackgroundTrans vFieldPatternSize" gs_i gs_h, FieldPatternSize%gs_i%))
+	gs_c.Push(MainGui.Add("UpDown", "xp+14 yp h16 -16 Range1-5 Disabled vFieldPatternSize" gs_i "UpDown" gs_h, FieldPatternSizeArr[FieldPatternSize%gs_i%]))
+	gs_c[-1].OnEvent("Change", nm_FieldPatternSize)
 
-MainGui.Add("Text", "x327 y79 w93 +BackgroundTrans +Center", "To Hive By:")
-MainGui.Add("Text", "xp yp+60 wp +BackgroundTrans +Center", "To Hive By:")
-MainGui.Add("Text", "xp yp+60 wp +BackgroundTrans +Center", "To Hive By:")
-MainGui.Add("Text", "x356 y96 w33 +Center +BackgroundTrans vFieldReturnType1", FieldReturnType1)
-MainGui.Add("Button", "xp-16 yp-1 w12 h16 Disabled vFRT1Left", "<").OnEvent("Click", nm_FieldReturnType)
-MainGui.Add("Button", "xp+52 yp w12 h16 Disabled vFRT1Right", ">").OnEvent("Click", nm_FieldReturnType)
-MainGui.Add("Text", "x356 yp+61 w33 +Center +BackgroundTrans vFieldReturnType2", FieldReturnType2)
-MainGui.Add("Button", "xp-16 yp-1 w12 h16 Disabled vFRT2Left", "<").OnEvent("Click", nm_FieldReturnType)
-MainGui.Add("Button", "xp+52 yp w12 h16 Disabled vFRT2Right", ">").OnEvent("Click", nm_FieldReturnType)
-MainGui.Add("Text", "x356 yp+61 w33 +Center +BackgroundTrans vFieldReturnType3", FieldReturnType3)
-MainGui.Add("Button", "xp-16 yp-1 w12 h16 Disabled vFRT3Left", "<").OnEvent("Click", nm_FieldReturnType)
-MainGui.Add("Button", "xp+52 yp w12 h16 Disabled vFRT3Right", ">").OnEvent("Click", nm_FieldReturnType)
+	gs_c.Push(MainGui.Add("Text", "x294 y" 60+gs_y " w28 h16 0x201 +Center" gs_h))
+	gs_c.Push(GuiCtrl := MainGui.Add("UpDown", "Range1-9 Disabled vFieldPatternReps" gs_i gs_h, FieldPatternReps%gs_i%))
+	GuiCtrl.Section := "Gather", GuiCtrl.OnEvent("Change", nm_saveConfig)
 
-MainGui.Add("Text", "x427 y61 w60 +Center +BackgroundTrans vFieldSprinklerLoc1", FieldSprinklerLoc1)
-MainGui.Add("Button", "xp-12 yp-1 w12 h16 Disabled vFSL1Left", "<").OnEvent("Click", nm_FieldSprinklerLoc)
-MainGui.Add("Button", "xp+71 yp w12 h16 Disabled vFSL1Right", ">").OnEvent("Click", nm_FieldSprinklerLoc)
-MainGui.Add("Text", "x427 yp+61 w60 +Center +BackgroundTrans vFieldSprinklerLoc2", FieldSprinklerLoc2)
-MainGui.Add("Button", "xp-12 yp-1 w12 h16 Disabled vFSL2Left", "<").OnEvent("Click", nm_FieldSprinklerLoc)
-MainGui.Add("Button", "xp+71 yp w12 h16 Disabled vFSL2Right", ">").OnEvent("Click", nm_FieldSprinklerLoc)
-MainGui.Add("Text", "x427 yp+61 w60 +Center +BackgroundTrans vFieldSprinklerLoc3", FieldSprinklerLoc3)
-MainGui.Add("Button", "xp-12 yp-1 w12 h16 Disabled vFSL3Left", "<").OnEvent("Click", nm_FieldSprinklerLoc)
-MainGui.Add("Button", "xp+71 yp w12 h16 Disabled vFSL3Right", ">").OnEvent("Click", nm_FieldSprinklerLoc)
+	gs_c.Push(GuiCtrl := MainGui.Add("CheckBox", "x129 y" 82+gs_y " Disabled vFieldPatternShift" gs_i " Checked" FieldPatternShift%gs_i% gs_h, "Gather w/Shift-Lock"))
+	GuiCtrl.Section := "Gather", GuiCtrl.OnEvent("Click", nm_saveConfig)
 
-MainGui.Add("Text", "x415 y79 w86 +BackgroundTrans +Center", "Distance:")
-MainGui.Add("Text", "xp yp+60 wp +BackgroundTrans +Center", "Distance:")
-MainGui.Add("Text", "xp yp+60 wp +BackgroundTrans +Center", "Distance:")
-MainGui.Add("Text", "x440 y95 w32 h16 0x201 +Center")
-(GuiCtrl := MainGui.Add("UpDown", "Range1-10 Disabled vFieldSprinklerDist1", FieldSprinklerDist1)).Section := "Gather", GuiCtrl.OnEvent("Change", nm_saveConfig)
-MainGui.Add("Text", "xp yp+60 wp h16 0x201 +Center")
-(GuiCtrl := MainGui.Add("UpDown", "Range1-10 Disabled vFieldSprinklerDist2", FieldSprinklerDist2)).Section := "Gather", GuiCtrl.OnEvent("Change", nm_saveConfig)
-MainGui.Add("Text", "xp yp+60 wp h16 0x201 +Center")
-(GuiCtrl := MainGui.Add("UpDown", "Range1-10 Disabled vFieldSprinklerDist3", FieldSprinklerDist3)).Section := "Gather", GuiCtrl.OnEvent("Change", nm_saveConfig)
-SetLoadingProgress(26)
+	gs_c.Push(MainGui.Add("Text", "x132 y" 97+gs_y gs_h, "Invert:"))
+	gs_c.Push(GuiCtrl := MainGui.Add("CheckBox", "x171 y" 97+gs_y " Disabled vFieldPatternInvertFB" gs_i " Checked" FieldPatternInvertFB%gs_i% gs_h, "F/B"))
+	GuiCtrl.Section := "Gather", GuiCtrl.OnEvent("Click", nm_saveConfig)
+	gs_c.Push(GuiCtrl := MainGui.Add("CheckBox", "x208 y" 97+gs_y " Disabled vFieldPatternInvertLR" gs_i " Checked" FieldPatternInvertLR%gs_i% gs_h, "L/R"))
+	GuiCtrl.Section := "Gather", GuiCtrl.OnEvent("Click", nm_saveConfig)
+
+	gs_c.Push(MainGui.Add("Text", "x251 y" 79+gs_y " +BackgroundTrans +Center" gs_h, "Rotate Camera:"))
+	gs_c.Push(MainGui.Add("Text", "x258 y" 96+gs_y " w31 +Center +BackgroundTrans vFieldRotateDirection" gs_i gs_h, FieldRotateDirection%gs_i%))
+	gs_c.Push(MainGui.Add("Button", "xp-12 yp-1 w12 h16 Disabled vFRD" gs_i "Left" gs_h, "<"))
+	gs_c[-1].OnEvent("Click", nm_FieldRotateDirection)
+	gs_c.Push(MainGui.Add("Button", "xp+42 yp w12 h16 Disabled vFRD" gs_i "Right" gs_h, ">"))
+	gs_c[-1].OnEvent("Click", nm_FieldRotateDirection)
+
+	gs_c.Push(MainGui.Add("Text", "x301 y" 95+gs_y " w28 h16 0x201 +Center" gs_h))
+	gs_c.Push(GuiCtrl := MainGui.Add("UpDown", "Range1-4 Disabled vFieldRotateTimes" gs_i gs_h, FieldRotateTimes%gs_i%))
+	GuiCtrl.Section := "Gather", GuiCtrl.OnEvent("Change", nm_saveConfig)
+
+	if !IsInteger(FieldUntilMins%gs_i%)
+		FieldUntilMins%gs_i% := 10
+	gs_c.Push(GuiCtrl := MainGui.Add("Edit", "x334 y" 58+gs_y " w36 h20 limit4 number Disabled vFieldUntilMins" gs_i gs_h, FieldUntilMins%gs_i%))
+	GuiCtrl.Section := "Gather", GuiCtrl.OnEvent("Change", nm_saveConfig)
+
+	gs_c.Push(MainGui.Add("Text", "x375 y" 60+gs_y " h16 w16 0x201 +Center +BackgroundTrans vFieldUntilPack" gs_i gs_h, FieldUntilPack%gs_i%))
+	gs_c.Push(MainGui.Add("UpDown", "xp+18 yp h16 -16 Range1-20 Disabled vFieldUntilPack" gs_i "UpDown" gs_h, FieldUntilPack%gs_i%//5))
+	gs_c[-1].OnEvent("Change", nm_FieldUntilPack)
+
+	gs_c.Push(MainGui.Add("Text", "x327 y" 79+gs_y " w93 +BackgroundTrans +Center" gs_h, "To Hive By:"))
+	gs_c.Push(MainGui.Add("Text", "x356 y" 96+gs_y " w33 +Center +BackgroundTrans vFieldReturnType" gs_i gs_h, FieldReturnType%gs_i%))
+	gs_c.Push(MainGui.Add("Button", "xp-16 yp-1 w12 h16 Disabled vFRT" gs_i "Left" gs_h, "<"))
+	gs_c[-1].OnEvent("Click", nm_FieldReturnType)
+	gs_c.Push(MainGui.Add("Button", "xp+52 yp w12 h16 Disabled vFRT" gs_i "Right" gs_h, ">"))
+	gs_c[-1].OnEvent("Click", nm_FieldReturnType)
+
+	gs_c.Push(MainGui.Add("Text", "x427 y" 61+gs_y " w60 +Center +BackgroundTrans vFieldSprinklerLoc" gs_i gs_h, FieldSprinklerLoc%gs_i%))
+	gs_c.Push(MainGui.Add("Button", "xp-12 yp-1 w12 h16 Disabled vFSL" gs_i "Left" gs_h, "<"))
+	gs_c[-1].OnEvent("Click", nm_FieldSprinklerLoc)
+	gs_c.Push(MainGui.Add("Button", "xp+71 yp w12 h16 Disabled vFSL" gs_i "Right" gs_h, ">"))
+	gs_c[-1].OnEvent("Click", nm_FieldSprinklerLoc)
+
+	gs_c.Push(MainGui.Add("Text", "x415 y" 79+gs_y " w86 +BackgroundTrans +Center" gs_h, "Distance:"))
+	gs_c.Push(MainGui.Add("Text", "x440 y" 95+gs_y " w32 h16 0x201 +Center" gs_h))
+	gs_c.Push(GuiCtrl := MainGui.Add("UpDown", "Range1-10 Disabled vFieldSprinklerDist" gs_i gs_h, FieldSprinklerDist%gs_i%))
+	GuiCtrl.Section := "Gather", GuiCtrl.OnEvent("Change", nm_saveConfig)
+
+	SetLoadingProgress(Round(26 * gs_i / MaxGatherFields))
+}
+DllCall("DeleteObject", "ptr", hBM)
 
 ; CREDITS TAB
 ; ------------------------
@@ -3644,154 +3621,53 @@ nm_LockTabs(lock:=1){
 }
 nm_TabGatherLock(){
 	global
-	local hBM := Gdip_CreateHBITMAPFromBitmap(bitmaps["savefielddisabled"])
-	MainGui["FieldName1"].Enabled := 0
-	MainGui["FieldPattern1"].Enabled := 0
-	MainGui["FieldPatternSize1UpDown"].Enabled := 0
-	MainGui["FieldPatternReps1"].Enabled := 0
-	MainGui["FieldPatternShift1"].Enabled := 0
-	MainGui["FieldPatternInvertFB1"].Enabled := 0
-	MainGui["FieldPatternInvertLR1"].Enabled := 0
-	MainGui["FieldUntilMins1"].Enabled := 0
-	MainGui["FieldUntilPack1UpDown"].Enabled := 0
-	MainGui["FieldSprinklerDist1"].Enabled := 0
-	MainGui["FieldRotateTimes1"].Enabled := 0
-	MainGui["FieldDriftCheck1"].Enabled := 0
-	MainGui["FRD1Left"].Enabled := 0
-	MainGui["FRD1Right"].Enabled := 0
-	MainGui["FRT1Left"].Enabled := 0
-	MainGui["FRT1Right"].Enabled := 0
-	MainGui["FSL1Left"].Enabled := 0
-	MainGui["FSL1Right"].Enabled := 0
-	MainGui["FDCHelp1"].Enabled := 0
-	MainGui["CopyGather1"].Enabled := 0
-	MainGui["PasteGather1"].Enabled := 0
-	MainGui["SaveFieldDefault1"].Enabled := 0
-	MainGui["SaveFieldDefault1"].Value := "HBITMAP:*" hBM
-	MainGui["FieldName2"].Enabled := 0
-	MainGui["FieldPattern2"].Enabled := 0
-	MainGui["FieldPatternSize2UpDown"].Enabled := 0
-	MainGui["FieldPatternReps2"].Enabled := 0
-	MainGui["FieldPatternShift2"].Enabled := 0
-	MainGui["FieldPatternInvertFB2"].Enabled := 0
-	MainGui["FieldPatternInvertLR2"].Enabled := 0
-	MainGui["FieldUntilMins2"].Enabled := 0
-	MainGui["FieldUntilPack2UpDown"].Enabled := 0
-	MainGui["FieldSprinklerDist2"].Enabled := 0
-	MainGui["FieldRotateTimes2"].Enabled := 0
-	MainGui["FieldDriftCheck2"].Enabled := 0
-	MainGui["FRD2Left"].Enabled := 0
-	MainGui["FRD2Right"].Enabled := 0
-	MainGui["FRT2Left"].Enabled := 0
-	MainGui["FRT2Right"].Enabled := 0
-	MainGui["FSL2Left"].Enabled := 0
-	MainGui["FSL2Right"].Enabled := 0
-	MainGui["FDCHelp2"].Enabled := 0
-	MainGui["CopyGather2"].Enabled := 0
-	MainGui["PasteGather2"].Enabled := 0
-	MainGui["SaveFieldDefault2"].Enabled := 0
-	MainGui["SaveFieldDefault2"].Value := "HBITMAP:*" hBM
-	MainGui["FieldName3"].Enabled := 0
-	MainGui["FieldPattern3"].Enabled := 0
-	MainGui["FieldPatternSize3UpDown"].Enabled := 0
-	MainGui["FieldPatternReps3"].Enabled := 0
-	MainGui["FieldPatternShift3"].Enabled := 0
-	MainGui["FieldPatternInvertFB3"].Enabled := 0
-	MainGui["FieldPatternInvertLR3"].Enabled := 0
-	MainGui["FieldUntilMins3"].Enabled := 0
-	MainGui["FieldUntilPack3UpDown"].Enabled := 0
-	MainGui["FieldSprinklerDist3"].Enabled := 0
-	MainGui["FieldRotateTimes3"].Enabled := 0
-	MainGui["FieldDriftCheck3"].Enabled := 0
-	MainGui["FRD3Left"].Enabled := 0
-	MainGui["FRD3Right"].Enabled := 0
-	MainGui["FRT3Left"].Enabled := 0
-	MainGui["FRT3Right"].Enabled := 0
-	MainGui["FSL3Left"].Enabled := 0
-	MainGui["FSL3Right"].Enabled := 0
-	MainGui["FDCHelp3"].Enabled := 0
-	MainGui["CopyGather3"].Enabled := 0
-	MainGui["PasteGather3"].Enabled := 0
-	MainGui["SaveFieldDefault3"].Enabled := 0
-	MainGui["SaveFieldDefault3"].Value := "HBITMAP:*" hBM
+	local i
+	loop MaxGatherFields {
+		i := A_Index
+		MainGui["FieldName" i].Enabled := 0
+		MainGui["PasteGather" i].Enabled := 0
+		nm_SetGatherSlotEnabled(i, 0)
+	}
 }
 nm_TabGatherUnLock(){
 	global
-	local hBM := Gdip_CreateHBITMAPFromBitmap(bitmaps["savefield"])
+	local i
 	MainGui["FieldName1"].Enabled := 1
-	MainGui["FieldName2"].Enabled := 1
-	MainGui["FieldPattern1"].Enabled := 1
-	MainGui["FieldPatternSize1UpDown"].Enabled := 1
-	MainGui["FieldPatternReps1"].Enabled := 1
-	MainGui["FieldPatternShift1"].Enabled := 1
-	MainGui["FieldPatternInvertFB1"].Enabled := 1
-	MainGui["FieldPatternInvertLR1"].Enabled := 1
-	MainGui["FieldUntilMins1"].Enabled := 1
-	MainGui["FieldUntilPack1UpDown"].Enabled := 1
-	MainGui["FieldSprinklerDist1"].Enabled := 1
-	MainGui["FieldRotateTimes1"].Enabled := 1
-	MainGui["FieldDriftCheck1"].Enabled := 1
-	MainGui["FRD1Left"].Enabled := 1
-	MainGui["FRD1Right"].Enabled := 1
-	MainGui["FRT1Left"].Enabled := 1
-	MainGui["FRT1Right"].Enabled := 1
-	MainGui["FSL1Left"].Enabled := 1
-	MainGui["FSL1Right"].Enabled := 1
-	MainGui["FDCHelp1"].Enabled := 1
-	MainGui["CopyGather1"].Enabled := 1
 	MainGui["PasteGather1"].Enabled := 1
-	MainGui["PasteGather2"].Enabled := 1
-	MainGui["SaveFieldDefault1"].Enabled := 1
-	MainGui["SaveFieldDefault1"].Value := "HBITMAP:*" hBM
-	if(FieldName2!="none"){
-		MainGui["FieldName3"].Enabled := 1
-		MainGui["FieldPattern2"].Enabled := 1
-		MainGui["FieldPatternSize2UpDown"].Enabled := 1
-		MainGui["FieldPatternReps2"].Enabled := 1
-		MainGui["FieldPatternShift2"].Enabled := 1
-		MainGui["FieldPatternInvertFB2"].Enabled := 1
-		MainGui["FieldPatternInvertLR2"].Enabled := 1
-		MainGui["FieldUntilMins2"].Enabled := 1
-		MainGui["FieldUntilPack2UpDown"].Enabled := 1
-		MainGui["FieldSprinklerDist2"].Enabled := 1
-		MainGui["FieldRotateTimes2"].Enabled := 1
-		MainGui["FieldDriftCheck2"].Enabled := 1
-		MainGui["FRD2Left"].Enabled := 1
-		MainGui["FRD2Right"].Enabled := 1
-		MainGui["FRT2Left"].Enabled := 1
-		MainGui["FRT2Right"].Enabled := 1
-		MainGui["FSL2Left"].Enabled := 1
-		MainGui["FSL2Right"].Enabled := 1
-		MainGui["FDCHelp2"].Enabled := 1
-		MainGui["CopyGather2"].Enabled := 1
-		MainGui["PasteGather3"].Enabled := 1
-		MainGui["SaveFieldDefault2"].Enabled := 1
-		MainGui["SaveFieldDefault2"].Value := "HBITMAP:*" hBM
+	nm_SetGatherSlotEnabled(1, 1)
+	loop MaxGatherFields - 1 {
+		i := A_Index + 1
+		if (FieldName%i% != "none")
+			nm_SetGatherSlotEnabled(i, 1)
 	}
-	if(FieldName3!="none"){
-		MainGui["FieldPattern3"].Enabled := 1
-		MainGui["FieldPatternSize3UpDown"].Enabled := 1
-		MainGui["FieldPatternReps3"].Enabled := 1
-		MainGui["FieldPatternShift3"].Enabled := 1
-		MainGui["FieldPatternInvertFB3"].Enabled := 1
-		MainGui["FieldPatternInvertLR3"].Enabled := 1
-		MainGui["FieldUntilMins3"].Enabled := 1
-		MainGui["FieldUntilPack3UpDown"].Enabled := 1
-		MainGui["FieldSprinklerDist3"].Enabled := 1
-		MainGui["FieldRotateTimes3"].Enabled := 1
-		MainGui["FieldDriftCheck3"].Enabled := 1
-		MainGui["FRD3Left"].Enabled := 1
-		MainGui["FRD3Right"].Enabled := 1
-		MainGui["FRT3Left"].Enabled := 1
-		MainGui["FRT3Right"].Enabled := 1
-		MainGui["FSL3Left"].Enabled := 1
-		MainGui["FSL3Right"].Enabled := 1
-		MainGui["FDCHelp3"].Enabled := 1
-		MainGui["CopyGather3"].Enabled := 1
-		MainGui["SaveFieldDefault3"].Enabled := 1
-		MainGui["SaveFieldDefault3"].Value := "HBITMAP:*" hBM
+}
+;enables/disables the settings of one gather slot, plus the field selector and paste button of the slot after it
+nm_SetGatherSlotEnabled(num, state){
+	global MaxGatherFields, bitmaps
+	static names := ["FieldPattern#", "FieldPatternSize#UpDown", "FieldPatternReps#", "FieldPatternShift#", "FieldPatternInvertFB#", "FieldPatternInvertLR#"
+		, "FieldUntilMins#", "FieldUntilPack#UpDown", "FieldSprinklerDist#", "FieldRotateTimes#", "FieldDriftCheck#"
+		, "FRD#Left", "FRD#Right", "FRT#Left", "FRT#Right", "FSL#Left", "FSL#Right", "FDCHelp#", "CopyGather#", "SaveFieldDefault#"]
+	local name, hBM
+	for name in names
+		MainGui[StrReplace(name, "#", num)].Enabled := state
+	if (num < MaxGatherFields) {
+		MainGui["FieldName" (num + 1)].Enabled := state
+		MainGui["PasteGather" (num + 1)].Enabled := state
 	}
+	hBM := Gdip_CreateHBITMAPFromBitmap(bitmaps[state ? "savefield" : "savefielddisabled"])
+	MainGui["SaveFieldDefault" num].Value := "HBITMAP:*" hBM
 	DllCall("DeleteObject", "ptr", hBM)
+}
+;switches which page of gather slots is shown (slots 1-3, 4-6, 7)
+nm_GatherPage(GuiCtrl, *){
+	global GatherPage, GatherSlotCtrls, MaxGatherFields
+	local pages := Ceil(MaxGatherFields / 3), first, last, i, ctrls, ctrl
+	GatherPage := (GuiCtrl.Name = "GatherPageNext") ? Mod(GatherPage, pages) + 1 : Mod(GatherPage + pages - 2, pages) + 1
+	for i, ctrls in GatherSlotCtrls
+		for ctrl in ctrls
+			ctrl.Visible := ((i - 1) // 3 + 1 = GatherPage)
+	first := (GatherPage - 1) * 3 + 1, last := Min(first + 2, MaxGatherFields)
+	MainGui["GatherPageText"].Text := (first = last) ? "Field " first : "Fields " first "-" last
 }
 nm_TabCollectLock(){
 	global
@@ -4433,51 +4309,30 @@ AsyncHttpRequest(method, url, func?, headers?)
 }
 
 ;current field up/down
-nm_currentFieldUp(*){
-	global CurrentField, CurrentFieldNum
-	if(CurrentFieldNum=1) { ;wrap around to bottom
-		if(FieldName3!="None") {
-			CurrentFieldNum:=3
-			CurrentField:=FieldName3
-		} else if (FieldName2!="None") {
-			CurrentFieldNum:=2
-			CurrentField:=FieldName2
-		} else {
-			CurrentFieldNum:=1
-			CurrentField:=FieldName1
-		}
-	} else if(CurrentFieldNum=2) {
-		CurrentFieldNum:=1
-		CurrentField:=FieldName1
-	} else if(CurrentFieldNum=3) {
-		CurrentFieldNum:=2
-		CurrentField:=FieldName2
+nm_LastGatherSlot(){ ;highest slot in the unbroken run of selected fields starting at slot 1
+	global
+	local n := 1, next
+	while (n < MaxGatherFields) {
+		next := n + 1
+		if (FieldName%next% = "None")
+			break
+		n := next
 	}
+	return n
+}
+nm_currentFieldUp(*){
+	global
+	local last := nm_LastGatherSlot()
+	CurrentFieldNum := ((CurrentFieldNum <= 1) || (CurrentFieldNum > last)) ? last : CurrentFieldNum - 1
+	CurrentField := FieldName%CurrentFieldNum%
 	MainGui["CurrentField"].Text := CurrentField
 	IniWrite CurrentFieldNum, "settings\nm_config.ini", "Gather", "CurrentFieldNum"
 }
 nm_currentFieldDown(*){
-	global CurrentField, CurrentFieldNum
-	if(CurrentFieldNum=1) {
-		if(FieldName2!="None") {
-			CurrentFieldNum:=2
-			CurrentField:=FieldName2
-		} else { ;default to 1
-			CurrentFieldNum:=1
-			CurrentField:=FieldName1
-		}
-	} else if(CurrentFieldNum=2) {
-		if(FieldName3!="None") {
-			CurrentFieldNum:=3
-			CurrentField:=FieldName3
-		} else { ;default to 1
-			CurrentFieldNum:=1
-			CurrentField:=FieldName1
-		}
-	} else if(CurrentFieldNum=3) {
-		CurrentFieldNum:=1
-		CurrentField:=FieldName1
-	}
+	global
+	local next := CurrentFieldNum + 1
+	CurrentFieldNum := ((next <= MaxGatherFields) && (FieldName%next% != "None")) ? next : 1
+	CurrentField := FieldName%CurrentFieldNum%
 	MainGui["CurrentField"].Text := CurrentField
 	IniWrite CurrentFieldNum, "settings\nm_config.ini", "Gather", "CurrentFieldNum"
 }
@@ -4550,172 +4405,61 @@ ValidateInt(&var, default := 0) => IsInteger(var) ? var : (var := default)
 
 ; GATHER TAB
 ; ------------------------
-nm_FieldSelect1(GuiCtrl?, *){
-	global FieldName1, CurrentFieldNum, CurrentField
-	if IsSet(GuiCtrl) {
-		FieldName1 := MainGui["FieldName1"].Text
-		nm_FieldDefaults(1)
-		IniWrite FieldName1, "settings\nm_config.ini", "Gather", "FieldName1"
-	}
-	CurrentFieldNum:=1
-	IniWrite CurrentFieldNum, "settings\nm_config.ini", "Gather", "CurrentFieldNum"
-	MainGui["CurrentField"].Text := FieldName1
-	CurrentField:=FieldName1
-	nm_WebhookEasterEgg()
-}
-nm_FieldSelect2(GuiCtrl?, *){
+nm_FieldSelect(num, GuiCtrl?, *){
 	global
-	local hBM
+	local next
 	if IsSet(GuiCtrl)
-		FieldName2 := MainGui["FieldName2"].Text
-	if(FieldName2!="none"){
-		MainGui["FieldName3"].Enabled := 1
-		MainGui["FieldPattern2"].Enabled := 1
-		MainGui["FieldPatternSize2UpDown"].Enabled := 1
-		MainGui["FieldPatternReps2"].Enabled := 1
-		MainGui["FieldPatternShift2"].Enabled := 1
-		MainGui["FieldPatternInvertFB2"].Enabled := 1
-		MainGui["FieldPatternInvertLR2"].Enabled := 1
-		MainGui["FieldUntilMins2"].Enabled := 1
-		MainGui["FieldUntilPack2UpDown"].Enabled := 1
-		MainGui["FieldSprinklerDist2"].Enabled := 1
-		MainGui["FieldRotateTimes2"].Enabled := 1
-		MainGui["FieldDriftCheck2"].Enabled := 1
-		MainGui["FRD2Left"].Enabled := 1
-		MainGui["FRD2Right"].Enabled := 1
-		MainGui["FRT2Left"].Enabled := 1
-		MainGui["FRT2Right"].Enabled := 1
-		MainGui["FSL2Left"].Enabled := 1
-		MainGui["FSL2Right"].Enabled := 1
-		MainGui["FDCHelp2"].Enabled := 1
-		MainGui["CopyGather2"].Enabled := 1
-		MainGui["PasteGather3"].Enabled := 1
-		MainGui["SaveFieldDefault2"].Enabled := 1
-		hBM := Gdip_CreateHBITMAPFromBitmap(bitmaps["savefield"])
-		MainGui["SaveFieldDefault2"].Value := "HBITMAP:*" hBM
-		DllCall("DeleteObject", "ptr", hBM)
+		FieldName%num% := MainGui["FieldName" num].Text
+	if (num = 1) {
+		if IsSet(GuiCtrl) {
+			nm_FieldDefaults(1)
+			IniWrite FieldName1, "settings\nm_config.ini", "Gather", "FieldName1"
+		}
+		CurrentFieldNum:=1
+		IniWrite CurrentFieldNum, "settings\nm_config.ini", "Gather", "CurrentFieldNum"
+		MainGui["CurrentField"].Text := FieldName1
+		CurrentField:=FieldName1
+		nm_WebhookEasterEgg()
+		return
+	}
+	if (FieldName%num% != "none") {
+		nm_SetGatherSlotEnabled(num, 1)
 	} else {
 		FieldName1 := MainGui["FieldName1"].Text
 		CurrentFieldNum:=1
 		IniWrite CurrentFieldNum, "settings\nm_config.ini", "Gather", "CurrentFieldNum"
 		MainGui["CurrentField"].Text := FieldName1
 		CurrentField:=FieldName1
-		MainGui["FieldPattern2"].Enabled := 0
-		MainGui["FieldPatternSize2UpDown"].Enabled := 0
-		MainGui["FieldPatternReps2"].Enabled := 0
-		MainGui["FieldPatternShift2"].Enabled := 0
-		MainGui["FieldPatternInvertFB2"].Enabled := 0
-		MainGui["FieldPatternInvertLR2"].Enabled := 0
-		MainGui["FieldUntilMins2"].Enabled := 0
-		MainGui["FieldUntilPack2UpDown"].Enabled := 0
-		MainGui["FieldSprinklerDist2"].Enabled := 0
-		MainGui["FieldRotateTimes2"].Enabled := 0
-		MainGui["FieldDriftCheck2"].Enabled := 0
-		MainGui["FRD2Left"].Enabled := 0
-		MainGui["FRD2Right"].Enabled := 0
-		MainGui["FRT2Left"].Enabled := 0
-		MainGui["FRT2Right"].Enabled := 0
-		MainGui["FSL2Left"].Enabled := 0
-		MainGui["FSL2Right"].Enabled := 0
-		MainGui["FDCHelp2"].Enabled := 0
-		MainGui["CopyGather2"].Enabled := 0
-		MainGui["PasteGather3"].Enabled := 0
-		MainGui["SaveFieldDefault2"].Enabled := 0
-		hBM := Gdip_CreateHBITMAPFromBitmap(bitmaps["savefielddisabled"])
-		MainGui["SaveFieldDefault2"].Value := "HBITMAP:*" hBM
-		DllCall("DeleteObject", "ptr", hBM)
-		MainGui["FieldName3"].Text := "None"
-		MainGui["FieldName3"].Enabled := 0
-		nm_fieldSelect3(1)
+		nm_SetGatherSlotEnabled(num, 0)
+		if (num < MaxGatherFields) { ;clear the slots after this one so the rotation has no gaps
+			next := num + 1
+			MainGui["FieldName" next].Text := "None"
+			nm_FieldSelect(next, 1)
+		}
 	}
 	if IsSet(GuiCtrl) {
-		nm_FieldDefaults(2)
-		IniWrite FieldName2, "settings\nm_config.ini", "Gather", "FieldName2"
-	}
-	nm_WebhookEasterEgg()
-}
-nm_FieldSelect3(GuiCtrl?, *){
-	global
-	local hBM
-	if IsSet(GuiCtrl)
-		FieldName3 := MainGui["FieldName3"].Text
-	if(FieldName3!="none"){
-		MainGui["FieldPattern3"].Enabled := 1
-		MainGui["FieldPatternSize3UpDown"].Enabled := 1
-		MainGui["FieldPatternReps3"].Enabled := 1
-		MainGui["FieldPatternShift3"].Enabled := 1
-		MainGui["FieldPatternInvertFB3"].Enabled := 1
-		MainGui["FieldPatternInvertLR3"].Enabled := 1
-		MainGui["FieldUntilMins3"].Enabled := 1
-		MainGui["FieldUntilPack3UpDown"].Enabled := 1
-		MainGui["FieldSprinklerDist3"].Enabled := 1
-		MainGui["FieldRotateTimes3"].Enabled := 1
-		MainGui["FieldDriftCheck3"].Enabled := 1
-		MainGui["FRD3Left"].Enabled := 1
-		MainGui["FRD3Right"].Enabled := 1
-		MainGui["FRT3Left"].Enabled := 1
-		MainGui["FRT3Right"].Enabled := 1
-		MainGui["FSL3Left"].Enabled := 1
-		MainGui["FSL3Right"].Enabled := 1
-		MainGui["FDCHelp3"].Enabled := 1
-		MainGui["CopyGather3"].Enabled := 1
-		MainGui["SaveFieldDefault3"].Enabled := 1
-		hBM := Gdip_CreateHBITMAPFromBitmap(bitmaps["savefield"])
-		MainGui["SaveFieldDefault3"].Value := "HBITMAP:*" hBM
-		DllCall("DeleteObject", "ptr", hBM)
-	} else {
-		FieldName1 := MainGui["FieldName1"].Text
-		CurrentFieldNum:=1
-		IniWrite CurrentFieldNum, "settings\nm_config.ini", "Gather", "CurrentFieldNum"
-		MainGui["CurrentField"].Text := FieldName1
-		CurrentField:=FieldName1
-		MainGui["FieldPattern3"].Enabled := 0
-		MainGui["FieldPatternSize3UpDown"].Enabled := 0
-		MainGui["FieldPatternReps3"].Enabled := 0
-		MainGui["FieldPatternShift3"].Enabled := 0
-		MainGui["FieldPatternInvertFB3"].Enabled := 0
-		MainGui["FieldPatternInvertLR3"].Enabled := 0
-		MainGui["FieldUntilMins3"].Enabled := 0
-		MainGui["FieldUntilPack3UpDown"].Enabled := 0
-		MainGui["FieldSprinklerDist3"].Enabled := 0
-		MainGui["FieldRotateTimes3"].Enabled := 0
-		MainGui["FieldDriftCheck3"].Enabled := 0
-		MainGui["FRD3Left"].Enabled := 0
-		MainGui["FRD3Right"].Enabled := 0
-		MainGui["FRT3Left"].Enabled := 0
-		MainGui["FRT3Right"].Enabled := 0
-		MainGui["FSL3Left"].Enabled := 0
-		MainGui["FSL3Right"].Enabled := 0
-		MainGui["FDCHelp3"].Enabled := 0
-		MainGui["CopyGather3"].Enabled := 0
-		MainGui["SaveFieldDefault3"].Enabled := 0
-		hBM := Gdip_CreateHBITMAPFromBitmap(bitmaps["savefielddisabled"])
-		MainGui["SaveFieldDefault3"].Value := "HBITMAP:*" hBM
-		DllCall("DeleteObject", "ptr", hBM)
-	}
-	if IsSet(GuiCtrl) {
-		nm_FieldDefaults(3)
-		IniWrite FieldName3, "settings\nm_config.ini", "Gather", "FieldName3"
+		nm_FieldDefaults(num)
+		IniWrite FieldName%num%, "settings\nm_config.ini", "Gather", "FieldName" num
 	}
 	nm_WebhookEasterEgg()
 }
 nm_FieldDefaults(num){
 	global FieldDefault, FieldPatternSizeArr
-		, FieldName1, FieldName2, FieldName3
-		, FieldPattern1, FieldPattern2, FieldPattern3
-		, FieldPatternSize1, FieldPatternSize2, FieldPatternSize3
-		, FieldPatternReps1, FieldPatternReps2, FieldPatternReps3
-		, FieldPatternShift1, FieldPatternShift2, FieldPatternShift3
-		, FieldPatternInvertFB1, FieldPatternInvertFB2, FieldPatternInvertFB3
-		, FieldPatternInvertLR1, FieldPatternInvertLR2, FieldPatternInvertLR3
-		, FieldUntilMins1, FieldUntilMins2, FieldUntilMins3
-		, FieldUntilPack1, FieldUntilPack2, FieldUntilPack3
-		, FieldReturnType1, FieldReturnType2, FieldReturnType3
-		, FieldSprinklerLoc1, FieldSprinklerLoc2, FieldSprinklerLoc3
-		, FieldSprinklerDist1, FieldSprinklerDist2, FieldSprinklerDist3
-		, FieldRotateDirection1, FieldRotateDirection2, FieldRotateDirection3
-		, FieldRotateTimes1, FieldRotateTimes2, FieldRotateTimes3
-		, FieldDriftCheck1, FieldDriftCheck2, FieldDriftCheck3
+		, FieldName1, FieldName2, FieldName3, FieldName4, FieldName5, FieldName6, FieldName7
+		, FieldPattern1, FieldPattern2, FieldPattern3, FieldPattern4, FieldPattern5, FieldPattern6, FieldPattern7
+		, FieldPatternSize1, FieldPatternSize2, FieldPatternSize3, FieldPatternSize4, FieldPatternSize5, FieldPatternSize6, FieldPatternSize7
+		, FieldPatternReps1, FieldPatternReps2, FieldPatternReps3, FieldPatternReps4, FieldPatternReps5, FieldPatternReps6, FieldPatternReps7
+		, FieldPatternShift1, FieldPatternShift2, FieldPatternShift3, FieldPatternShift4, FieldPatternShift5, FieldPatternShift6, FieldPatternShift7
+		, FieldPatternInvertFB1, FieldPatternInvertFB2, FieldPatternInvertFB3, FieldPatternInvertFB4, FieldPatternInvertFB5, FieldPatternInvertFB6, FieldPatternInvertFB7
+		, FieldPatternInvertLR1, FieldPatternInvertLR2, FieldPatternInvertLR3, FieldPatternInvertLR4, FieldPatternInvertLR5, FieldPatternInvertLR6, FieldPatternInvertLR7
+		, FieldUntilMins1, FieldUntilMins2, FieldUntilMins3, FieldUntilMins4, FieldUntilMins5, FieldUntilMins6, FieldUntilMins7
+		, FieldUntilPack1, FieldUntilPack2, FieldUntilPack3, FieldUntilPack4, FieldUntilPack5, FieldUntilPack6, FieldUntilPack7
+		, FieldReturnType1, FieldReturnType2, FieldReturnType3, FieldReturnType4, FieldReturnType5, FieldReturnType6, FieldReturnType7
+		, FieldSprinklerLoc1, FieldSprinklerLoc2, FieldSprinklerLoc3, FieldSprinklerLoc4, FieldSprinklerLoc5, FieldSprinklerLoc6, FieldSprinklerLoc7
+		, FieldSprinklerDist1, FieldSprinklerDist2, FieldSprinklerDist3, FieldSprinklerDist4, FieldSprinklerDist5, FieldSprinklerDist6, FieldSprinklerDist7
+		, FieldRotateDirection1, FieldRotateDirection2, FieldRotateDirection3, FieldRotateDirection4, FieldRotateDirection5, FieldRotateDirection6, FieldRotateDirection7
+		, FieldRotateTimes1, FieldRotateTimes2, FieldRotateTimes3, FieldRotateTimes4, FieldRotateTimes5, FieldRotateTimes6, FieldRotateTimes7
+		, FieldDriftCheck1, FieldDriftCheck2, FieldDriftCheck3, FieldDriftCheck4, FieldDriftCheck5, FieldDriftCheck6, FieldDriftCheck7
 		, patternlist, disableSave:=1
 
 	FieldName%num% := MainGui["FieldName" num].Text
@@ -4804,15 +4548,7 @@ nm_FieldRotateDirection(GuiCtrl, *){
 	static val := ["None", "Left", "Right"], l := val.Length
 	local i, index
 
-	switch GuiCtrl.Name, 0
-	{
-		case "FRD1Left", "FRD1Right":
-		index := 1
-		case "FRD2Left", "FRD2Right":
-		index := 2
-		case "FRD3Left", "FRD3Right":
-		index := 3
-	}
+	index := SubStr(GuiCtrl.Name, 4, 1) ; slot number, e.g. "FRD5Left" -> 5
 
 	i := (FieldRotateDirection%index% = "None") ? 1 : (FieldRotateDirection%index% = "Left") ? 2 : 3
 
@@ -4830,15 +4566,7 @@ nm_FieldReturnType(GuiCtrl, *){
 	static val := ["Walk", "Reset"], l := val.Length
 	local i, index
 
-	switch GuiCtrl.Name, 0
-	{
-		case "FRT1Left", "FRT1Right":
-		index := 1
-		case "FRT2Left", "FRT2Right":
-		index := 2
-		case "FRT3Left", "FRT3Right":
-		index := 3
-	}
+	index := SubStr(GuiCtrl.Name, 4, 1) ; slot number, e.g. "FRT5Left" -> 5
 
 	i := (FieldReturnType%index% = "Walk") ? 1 : 2
 
@@ -4850,15 +4578,7 @@ nm_FieldSprinklerLoc(GuiCtrl, *){
 	static val := ["Center", "Upper Left", "Upper", "Upper Right", "Right", "Lower Right", "Lower", "Lower Left", "Left"], l := val.Length
 	local i, index
 
-	switch GuiCtrl.Name, 0
-	{
-		case "FSL1Left", "FSL1Right":
-		index := 1
-		case "FSL2Left", "FSL2Right":
-		index := 2
-		case "FSL3Left", "FSL3Right":
-		index := 3
-	}
+	index := SubStr(GuiCtrl.Name, 4, 1) ; slot number, e.g. "FSL5Left" -> 5
 
 	switch FieldSprinklerLoc%index%, 0
 	{
@@ -4986,7 +4706,7 @@ nm_PasteGatherSettings(GuiCtrl, *){
 				MsgBox "The item you tried to import is NOT valid!`nMake sure you copied the string correctly.`nSpecific: " k ":" obj[k], "WARNING!!", 0x1030 " T60"
 		}
 	}
-	nm_FieldSelect%i%()
+	nm_FieldSelect(Integer(i))
 }
 nm_WebhookEasterEgg(){
 	global WebhookEasterEgg
@@ -17530,6 +17250,10 @@ nm_GoGather(){
 		, FieldName1, FieldPattern1, FieldPatternSize1, FieldPatternReps1, FieldPatternShift1, FieldPatternInvertFB1, FieldPatternInvertLR1, FieldUntilMins1, FieldUntilPack1, FieldReturnType1, FieldSprinklerLoc1, FieldSprinklerDist1, FieldRotateDirection1, FieldRotateTimes1, FieldDriftCheck1
 		, FieldName2, FieldPattern2, FieldPatternSize2, FieldPatternReps2, FieldPatternShift2, FieldPatternInvertFB2, FieldPatternInvertLR2, FieldUntilMins2, FieldUntilPack2, FieldReturnType2, FieldSprinklerLoc2, FieldSprinklerDist2, FieldRotateDirection2, FieldRotateTimes2, FieldDriftCheck2
 		, FieldName3, FieldPattern3, FieldPatternSize3, FieldPatternReps3, FieldPatternShift3, FieldPatternInvertFB3, FieldPatternInvertLR3, FieldUntilMins3, FieldUntilPack3, FieldReturnType3, FieldSprinklerLoc3, FieldSprinklerDist3, FieldRotateDirection3, FieldRotateTimes3, FieldDriftCheck3
+		, FieldName4, FieldPattern4, FieldPatternSize4, FieldPatternReps4, FieldPatternShift4, FieldPatternInvertFB4, FieldPatternInvertLR4, FieldUntilMins4, FieldUntilPack4, FieldReturnType4, FieldSprinklerLoc4, FieldSprinklerDist4, FieldRotateDirection4, FieldRotateTimes4, FieldDriftCheck4
+		, FieldName5, FieldPattern5, FieldPatternSize5, FieldPatternReps5, FieldPatternShift5, FieldPatternInvertFB5, FieldPatternInvertLR5, FieldUntilMins5, FieldUntilPack5, FieldReturnType5, FieldSprinklerLoc5, FieldSprinklerDist5, FieldRotateDirection5, FieldRotateTimes5, FieldDriftCheck5
+		, FieldName6, FieldPattern6, FieldPatternSize6, FieldPatternReps6, FieldPatternShift6, FieldPatternInvertFB6, FieldPatternInvertLR6, FieldUntilMins6, FieldUntilPack6, FieldReturnType6, FieldSprinklerLoc6, FieldSprinklerDist6, FieldRotateDirection6, FieldRotateTimes6, FieldDriftCheck6
+		, FieldName7, FieldPattern7, FieldPatternSize7, FieldPatternReps7, FieldPatternShift7, FieldPatternInvertFB7, FieldPatternInvertLR7, FieldUntilMins7, FieldUntilPack7, FieldReturnType7, FieldSprinklerLoc7, FieldSprinklerDist7, FieldRotateDirection7, FieldRotateTimes7, FieldDriftCheck7
 		, FieldName, FieldPattern, FieldPatternSize, FieldPatternReps, FieldPatternShift, FieldPatternInvertFB, FieldPatternInvertLR, FieldUntilMins, FieldUntilPack, FieldReturnType, FieldSprinklerLoc, FieldSprinklerDist, FieldRotateDirection, FieldRotateTimes, FieldDriftCheck
 		, MondoBuffCheck, MondoAction, LastMondoBuff
 		, PlanterMode, gotoPlanterField, MPlanterGatherA, MPlanterGather1, MPlanterGather2, MPlanterGather3, LastPlanterGatherSlot, MPlanterHold1, MPlanterHold2, MPlanterHold3, PlanterField1, PlanterField2, PlanterField3, PlanterHarvestTime1, PlanterHarvestTime2, PlanterHarvestTime3
@@ -23693,7 +23417,7 @@ start(*){
 		;if gathering in a field with FDC on and without supreme set in settings, warn user
 		if (FDCWarn = 1 && SprinklerType != "Supreme") {
 			local Driftablefields := []
-			Loop 3 {
+			Loop MaxGatherFields {
 				if (FieldName%A_Index% != "None" && FieldName%A_Index% && FieldDriftCheck%A_Index%)
 					Driftablefields.Push(A_Index)
 			}
@@ -24169,27 +23893,19 @@ nm_UpdateGUIVar(var)
 
 	switch k, 0
 	{
-		case "FieldPatternSize1", "FieldPatternSize2", "FieldPatternSize3":
+		case "FieldPatternSize1", "FieldPatternSize2", "FieldPatternSize3", "FieldPatternSize4", "FieldPatternSize5", "FieldPatternSize6", "FieldPatternSize7":
 		MainGui[k].Text := %k%
 		MainGui[k "UpDown"].Value := FieldPatternSizeArr[%k%]
 
-		case "FieldUntilPack1", "FieldUntilPack2", "FieldUntilPack3", "FieldBoosterMins":
+		case "FieldUntilPack1", "FieldUntilPack2", "FieldUntilPack3", "FieldUntilPack4", "FieldUntilPack5", "FieldUntilPack6", "FieldUntilPack7", "FieldBoosterMins":
 		MainGui[k].Text := %k%
 		MainGui[k "UpDown"].Value := %k%//5
 
-		case "FieldName1":
+		case "FieldName1", "FieldName2", "FieldName3", "FieldName4", "FieldName5", "FieldName6", "FieldName7":
 		MainGui[k].Text := %k%
-		nm_FieldSelect1(1)
+		nm_FieldSelect(Integer(SubStr(k, -1)), 1)
 
-		case "FieldName2":
-		MainGui[k].Text := %k%
-		nm_FieldSelect2(1)
-
-		case "FieldName3":
-		MainGui[k].Text := %k%
-		nm_FieldSelect3(1)
-
-		case "FieldPattern1", "FieldPattern2", "FieldPattern3":
+		case "FieldPattern1", "FieldPattern2", "FieldPattern3", "FieldPattern4", "FieldPattern5", "FieldPattern6", "FieldPattern7":
 		MainGui[k].Text := %k%
 
 		case "FieldBooster1", "FieldBooster2", "FieldBooster3":

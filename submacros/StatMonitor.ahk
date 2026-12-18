@@ -142,8 +142,10 @@ for objItem in ComObjGet("winmgmts:").ExecQuery("SELECT * FROM Win32_OperatingSy
 if ((A_Args.Length > 0) && (natro_version := A_Args[1]))
 {
 	; read information from settings\nm_config.ini
-	Loop 3
-		FieldName%A_Index% := IniRead("settings\nm_config.ini", "Gather", "FieldName" A_Index, "N/A")
+	GatherFields := ""
+	Loop 7 ; gather field slots
+		if ((f := IniRead("settings\nm_config.ini", "Gather", "FieldName" A_Index, "None")) != "None")
+			GatherFields .= ((GatherFields = "") ? "" : ", ") f
 	HiveSlot := IniRead("settings\nm_config.ini", "Settings", "HiveSlot", "N/A")
 
 	global HotkeyWhile2, HotkeyWhile3, HotkeyWhile4, HotkeyWhile5, HotkeyWhile6, HotkeyWhile7
@@ -166,7 +168,7 @@ message := "Hourly Reports will start sending in **" DurationFromSeconds(60*(59-
 		: "OCR Status: **Disabled**\n**Honey Graphs will be empty.**")
 
 message .= (IsSet(natro_version) ? "\n\nMacro: **Natro v" natro_version "**\n"
-	. "Gather Fields: **" FieldName1 ", " FieldName2 ", " FieldName3 "**\n"
+	. "Gather Fields: **" ((GatherFields = "") ? "N/A" : GatherFields) "**\n"
 	. "Consumables: **" ((StrLen(consumables) = 0) ? "None" : consumables) "**\n"
 	. "Planters: **" ((PlanterMode = 2) ? ("ON (" MaxAllowedPlanters " Planters)") : (PlanterMode = 1) ? ("ON (MANUAL)") : "OFF") "**\n"
 	. "Hive Slot: **" HiveSlot "**"
