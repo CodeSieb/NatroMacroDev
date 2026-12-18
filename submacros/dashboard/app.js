@@ -742,7 +742,53 @@ function renderLog() {
 	$('#logTable').innerHTML = rows.length ? `<tr><th>Time</th><th>State</th><th>Details</th></tr>${rows.join('')}` : '<tr><td class="empty">No matching entries.</td></tr>';
 }
 
+/* ---------- live honey picture ---------- */
+let honeyBusy = false;
+function refreshHoneyShot() {
+	if (store.page !== 'overview' || document.hidden || honeyBusy) return;
+	const box = $('#ovHoneyShot'), img = $('#ovHoneyImg');
+	const running = store.live && store.alive && store.live.macroState > 0;
+	if (!running) { box.hidden = true; return; }
+	honeyBusy = true;
+	const next = new Image();
+	next.onload = () => { img.src = next.src; box.hidden = false; honeyBusy = false; };
+	next.onerror = () => { honeyBusy = false; };
+	next.src = `/api/honey?ts=${Date.now()}`;
+}
+
+/* ---------- hourly reports ---------- */
+let reportNames = [], reportSel = null;
+function reportLabel(name) {
+	const m = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})/.exec(name);
+	if (!m) return { day: '', text: name };
+	const d = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
+	const end = new Date(d.getTime() + 3600000);
+	return { day: d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }), text: `${pad(d.getHours())}:00 – ${pad(end.getHours())}:00` };
+}
+async function loadReports() {
+	try { reportNames = (await (await api('/api/reports')).json()).reports || []; } catch (e) { /* keep old */ }
+	renderReports();
+}
+function renderReports() {
+	const list = $('#repList');
+	if (!reportNames.length) { list.innerHTML = '<li class="empty">None yet</li>'; return; }
+	if (!reportSel || !reportNames.includes(reportSel)) reportSel = reportNames[0];
+	let day = '', html = '';
+	for (const n of reportNames) {
+		const l = reportLabel(n);
+		if (l.day !== day) { day = l.day; html += `<li class="day">${esc(day)}</li>`; }
+		html += `<li><button type="button" data-report="${esc(n)}" class="${n === reportSel ? 'on' : ''}">${esc(l.text)}</button></li>`;
+	}
+	list.innerHTML = html;
+	const l = reportLabel(reportSel), url = `/api/report?name=${encodeURIComponent(reportSel)}`;
+	$('#repTitle').textContent = `${l.day}, ${l.text}`;
+	const open = $('#repOpen'); open.href = url; open.hidden = false;
+	const box = $('#repImg');
+	if (box.dataset.name !== reportSel) { box.dataset.name = reportSel; box.innerHTML = `<img src="${url}" alt="Hourly report ${esc(l.day)} ${esc(l.text)}">`; }
+}
+
 function renderPage() {
+	if (store.page === 'reports') loadReports();
 	if (store.page === 'overview') renderOverviewSlow();
 	else if (store.page === 'analytics') renderAnalytics();
 	else if (store.page === 'graphs') renderGraphs();
@@ -782,6 +828,8 @@ $('#grRange').addEventListener('click', (e) => {
 	renderGraphs();
 });
 $('#logFilter').addEventListener('input', renderLog);
+$('#repList').addEventListener('click', (e) => { const b = e.target.closest('[data-report]'); if (b) { reportSel = b.dataset.report; renderReports(); } });
+setInterval(refreshHoneyShot, 2000);
 $('#feedJump').addEventListener('click', () => { const f = $('#ovFeed'); f.scrollTop = f.scrollHeight; $('#feedJump').hidden = true; });
 $('#ovFeed').addEventListener('scroll', () => { const f = $('#ovFeed'); if (f.scrollTop + f.clientHeight >= f.scrollHeight - 24) $('#feedJump').hidden = true; });
 setupAlerts();

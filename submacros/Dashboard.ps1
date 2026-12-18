@@ -182,6 +182,28 @@ function Invoke-Request($ctx) {
 				$since = Get-QueryLong $req 'since' ((Get-UnixNow) - 7 * 86400)
 				Send-Text $ctx 200 'text/tab-separated-values; charset=utf-8' (Get-LinesSince (Join-Path $dataDir 'events.tsv') $since $false)
 			}
+			'/api/honey' {
+				# tell Status.ahk someone is watching, it then saves honey.png every 2 seconds
+				try { [IO.File]::WriteAllText((Join-Path $dataDir 'honey.want'), [string](Get-UnixNow)) } catch {}
+				$file = Join-Path $dataDir 'honey.png'
+				if ((Test-Path $file) -and ((Get-Date) - (Get-Item $file).LastWriteTime).TotalSeconds -lt 30) {
+					$fs = [IO.File]::Open($file, 'Open', 'Read', 'ReadWrite, Delete')
+					try { $ms = New-Object IO.MemoryStream; $fs.CopyTo($ms); Send-Bytes $ctx 200 'image/png' $ms.ToArray() } finally { $fs.Dispose() }
+				}
+				else { Send-Text $ctx 404 'text/plain' 'no honey picture yet' }
+			}
+			'/api/reports' {
+				$dir = Join-Path $dataDir 'reports'
+				$names = @()
+				if (Test-Path $dir) { $names = @(Get-ChildItem -Path $dir -Filter '*.jpg' | Where-Object { $_.Name -match '^\d{8}-\d{4}\.jpg$' } | Sort-Object Name -Descending | ForEach-Object { $_.Name }) }
+				Send-Json $ctx @{ reports = $names }
+			}
+			'/api/report' {
+				$name = [string]$req.QueryString['name']
+				$file = Join-Path (Join-Path $dataDir 'reports') $name
+				if ($name -match '^\d{8}-\d{4}\.jpg$' -and (Test-Path $file)) { Send-Bytes $ctx 200 'image/jpeg' ([IO.File]::ReadAllBytes($file)) }
+				else { Send-Text $ctx 404 'text/plain' 'not found' }
+			}
 			'/api/screenshot' {
 				$file = Join-Path $dataDir 'screenshot.jpg'
 				if (Test-Path $file) { Send-Bytes $ctx 200 'image/jpeg' ([IO.File]::ReadAllBytes($file)) }

@@ -19,6 +19,7 @@
 			<a href="#overview" data-page="overview"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z"/></svg>Overview</a>
 			<a href="#analytics" data-page="analytics"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Analytics</a>
 			<a href="#graphs" data-page="graphs"><svg viewBox="0 0 24 24"><path d="M3 17l5-6 4 4 8-9M3 21h18"/></svg>Hourly graphs</a>
+			<a href="#reports" data-page="reports"><svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM9 13h6M9 17h6M9 9h2"/></svg>Hourly reports</a>
 			<a href="#control" data-page="control"><svg viewBox="0 0 24 24"><path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0"/></svg>Remote control</a>
 			<a href="#log" data-page="log"><svg viewBox="0 0 24 24"><path d="M5 5h14M5 10h14M5 15h9M5 20h6"/></svg>Activity log</a>
 		</nav>
@@ -45,7 +46,8 @@
 			<h1>Overview</h1>
 			<div class="tiles" id="ovTiles"></div>
 			<div class="card now">
-				<div class="now-main"><span class="muted">Right now</span><div id="ovNow">–</div></div>
+				<div class="now-main"><span class="muted">Right now</span><div id="ovNow">–</div>
+					<div class="honeyshot" id="ovHoneyShot" hidden><img id="ovHoneyImg" alt="Honey and backpack bar from Roblox"></div></div>
 				<div class="now-side">
 					<div><span class="muted">Backpack</span><div class="meter"><div id="ovBackpack"></div></div><span id="ovBackpackTxt" class="small">–</span></div>
 					<div><span class="muted">Active buffs</span><div class="chips" id="ovBuffs"></div></div>
@@ -166,6 +168,21 @@
 			<div class="card">
 				<div class="card-head"><h2>Buffs</h2><span class="muted">uptime in the selected range</span></div>
 				<div class="buffs" id="grBuffs"></div>
+			</div>
+		</section>
+
+		<!-- REPORTS -->
+		<section class="page" id="page-reports">
+			<div class="page-head">
+				<h1>Hourly reports</h1>
+				<span class="muted">The same report Natro sends to Discord every hour, kept for 2 days.</span>
+			</div>
+			<div class="reports">
+				<div class="card report-list"><ul id="repList"></ul></div>
+				<div class="card report-view">
+					<div class="card-head"><h2 id="repTitle">No reports yet</h2><a id="repOpen" class="muted" target="_blank" hidden>Open full size</a></div>
+					<div id="repImg" class="report-img"><div class="empty">The first report appears at the top of the next hour while the macro runs.</div></div>
+				</div>
 			</div>
 		</section>
 

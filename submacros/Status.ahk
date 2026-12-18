@@ -822,6 +822,20 @@ nm_DashboardTick(i)
 		}
 	}
 
+	; live honey / backpack picture, only while a dashboard page is showing it (Dashboard.ps1 touches honey.want)
+	if (Mod(i, 20) = 1)
+	{
+		try
+		{
+			if (FileExist("settings\dashboard\honey.want") && (DateDiff(A_Now, FileGetTime("settings\dashboard\honey.want", "M"), "S") <= 10)
+				&& ((pBM := CreateHoneyBitmap()) > 0))
+			{
+				Gdip_SaveBitmapToFile(pBM, "settings\dashboard\honey.png")
+				Gdip_DisposeImage(pBM)
+			}
+		}
+	}
+
 	; commands from the dashboard (written by Dashboard.ps1)
 	Loop Files "settings\dashboard\commands\*.json"
 	{

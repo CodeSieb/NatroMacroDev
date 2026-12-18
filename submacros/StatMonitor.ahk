@@ -745,15 +745,6 @@ SendHourlyReport()
 	static honey_average := 0, honey_earned := 0, convert_time := 0, gather_time := 0, other_time := 0, stats_old := [["Total Boss Kills",0],["Total Vic Kills",0],["Total Bug Kills",0],["Total Planters",0],["Quests Done",0],["Disconnects",0]]
 	static saveBitmapErrors := Map(-1, "Extension supplied is not a supported image file encoder", -2, "Could not get a list of encoders on system", -3, "Could not find matching encoder for specified file format", -6, "Could not save image to stream")
 
-	; no Discord reports (web dashboard only): just start the next hour with empty maps
-	if !discord_reports
-	{
-		current_honey := start_honey
-		for k,v in honey_values
-			(IsNumber(v) && v > 0) && (current_honey := v)
-		return ResetHourlyMaps(current_honey)
-	}
-
 	if (honey_values.Count > 0)
 	{
 		; identify and exterminate misread values
@@ -1435,6 +1426,13 @@ SendHourlyReport()
 
 	Gdip_DeleteGraphics(G)
 
+	; keep a copy for the web dashboard
+	DashboardSaveReport(pBMReport)
+
+	; web dashboard only: no Discord report
+	if !discord_reports
+		goto ReportSent
+
 	webhook := IniRead("settings\nm_config.ini", "Status", "webhook")
 	bottoken := IniRead("settings\nm_config.ini", "Status", "bottoken")
 	discordMode := IniRead("settings\nm_config.ini", "Status", "discordMode")
@@ -1543,6 +1541,7 @@ SendHourlyReport()
 		Send_WM_COPYDATA(postdata, "Status.ahk ahk_class AutoHotkey")
 	}
 
+	ReportSent:
 	Gdip_DisposeImage(pBMReport)
 
 	; save old stats for comparison
@@ -1576,6 +1575,30 @@ ResetHourlyMaps(current_honey)
 	; reset buff values array
 	for k,v in buff_values
 		v.Clear()
+}
+
+/*************************************************************************************************
+* @description: saves a smaller JPEG of the hourly report to settings\dashboard\reports for the
+* web dashboard and keeps only the newest 48 (two days, about 15 MB)
+*************************************************************************************************/
+DashboardSaveReport(pBMReport)
+{
+	if (IniRead("settings\nm_config.ini", "Dashboard", "DashboardCheck", 1) != 1)
+		return
+	try
+	{
+		DirCreate "settings\dashboard\reports"
+		pBMSmall := Gdip_ResizeBitmap(pBMReport, 1500, 1450, 7)
+		Gdip_SaveBitmapToFile(pBMSmall, "settings\dashboard\reports\" FormatTime(DateAdd(A_Now, -1, "Hours"), "yyyyMMdd-HHmm") ".jpg", 85)
+		Gdip_DisposeImage(pBMSmall)
+		files := ""
+		Loop Files "settings\dashboard\reports\*.jpg"
+			files .= A_LoopFileName "`n"
+		files := Sort(RTrim(files, "`n"), "R")
+		Loop Parse files, "`n"
+			if (A_Index > 48)
+				FileDelete "settings\dashboard\reports\" A_LoopField
+	}
 }
 
 /*****************************************************************************************************

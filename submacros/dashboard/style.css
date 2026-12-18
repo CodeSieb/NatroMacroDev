@@ -207,3 +207,15 @@ main { padding: 0 28px 40px; min-width: 0; }
 .quest li .tag { font-size: 11px; padding: 0 6px; border-radius: 8px; background: var(--surface-2); color: var(--text-2); white-space: nowrap; }
 .quest li.done .tag { color: var(--good); }
 .quest li.done span:first-child { color: var(--text-2); text-decoration: line-through; }
+
+/* honey picture and hourly reports */
+.honeyshot { margin-top: 10px; }
+.honeyshot img { display: block; max-width: 100%; image-rendering: auto; border-radius: 6px; }
+.reports { display: grid; grid-template-columns: 220px 1fr; gap: 16px; align-items: start; }
+.report-list ul { list-style: none; margin: 0; padding: 0; max-height: 70vh; overflow: auto; }
+.report-list li button { width: 100%; text-align: left; font: inherit; background: none; border: 0; color: var(--text-2); padding: 7px 10px; border-radius: 8px; cursor: pointer; }
+.report-list li button:hover { background: var(--surface-2); color: var(--text); }
+.report-list li button.on { background: var(--surface-2); color: var(--text); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
+.report-list .day { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-2); padding: 10px 10px 4px; }
+.report-img img { width: 100%; display: block; border-radius: 8px; }
+@media (max-width: 860px) { .reports { grid-template-columns: 1fr; } .report-list ul { max-height: 200px; } }
