@@ -89,6 +89,11 @@ stats := [["Total Boss Kills",0],["Total Vic Kills",0],["Total Bug Kills",0],["T
 ; backpack_values format: A_Min*60+A_Sec:percent
 backpack_values := Map()
 
+; WEB DASHBOARD
+; second argument is 0 when the stat monitor only runs for the web dashboard (no Discord reports)
+discord_reports := !((A_Args.Length > 1) && (A_Args[2] = "0"))
+dashboard_honey := 0
+
 ; enable receiving of messages
 OnMessage(0x5554, SetStatus, 255)
 OnMessage(0x5555, IncrementStat, 255)
@@ -158,8 +163,9 @@ postdata :=
 '
 )
 
-; post to status
-Send_WM_COPYDATA(postdata, "Status.ahk ahk_class AutoHotkey")
+; post to status (skipped when the stat monitor only runs for the web dashboard)
+if discord_reports
+	Send_WM_COPYDATA(postdata, "Status.ahk ahk_class AutoHotkey")
 
 
 
@@ -359,10 +365,14 @@ Loop
 	; detect honey every minute if ocr is enabled
 	if ((ocr_enabled = 1) && ((Mod(time_value, 10) = 0) || (last_honey && time > last_honey + 580000000)))
 	{
-		DetectHoney()
+		dashboard_honey := DetectHoney()
 		DllCall("GetSystemTimeAsFileTime", "int64p", &time)
 		last_honey := time
 	}
+
+	; write one sample per minute for the web dashboard
+	if (Mod(time_value, 10) = 0)
+		DashboardSample(dashboard_honey), dashboard_honey := 0
 
 	; send report every hour
 	if ((time_value = 0) || (last_report && time > last_report + 35980000000))
@@ -734,6 +744,15 @@ SendHourlyReport()
 	global pBM, regions, stat_regions, honey_values, honey_12h, backpack_values, buff_values, buff_colors, status_changes, start_time, start_honey, stats, latest_boost, latest_winds, graph_regions, version, natro_version, os_version, bitmaps, ocr_enabled, ocr_language
 	static honey_average := 0, honey_earned := 0, convert_time := 0, gather_time := 0, other_time := 0, stats_old := [["Total Boss Kills",0],["Total Vic Kills",0],["Total Bug Kills",0],["Total Planters",0],["Quests Done",0],["Disconnects",0]]
 	static saveBitmapErrors := Map(-1, "Extension supplied is not a supported image file encoder", -2, "Could not get a list of encoders on system", -3, "Could not find matching encoder for specified file format", -6, "Could not save image to stream")
+
+	; no Discord reports (web dashboard only): just start the next hour with empty maps
+	if !discord_reports
+	{
+		current_honey := start_honey
+		for k,v in honey_values
+			(IsNumber(v) && v > 0) && (current_honey := v)
+		return ResetHourlyMaps(current_honey)
+	}
 
 	if (honey_values.Count > 0)
 	{
@@ -1529,6 +1548,16 @@ SendHourlyReport()
 	; save old stats for comparison
 	for k,v in stats_old
 		v[2] := stats[k][2]
+	ResetHourlyMaps(current_honey)
+}
+
+/***********************************************************************
+* @description: clears the hourly maps so the next hour starts fresh
+***********************************************************************/
+ResetHourlyMaps(current_honey)
+{
+	global honey_values, backpack_values, status_changes, buff_values
+	current_backpack := 0, current_status := 0
 	; reset honey values map
 	honey_values.Clear()
 	honey_values[0] := current_honey
@@ -1547,6 +1576,49 @@ SendHourlyReport()
 	; reset buff values array
 	for k,v in buff_values
 		v.Clear()
+}
+
+/*****************************************************************************************************
+* @description: appends one line per minute to settings\dashboard\samples.csv for the web dashboard:
+* unix time, session start, honey (0 if unread), backpack %, then every buff value in buff_values order
+*****************************************************************************************************/
+DashboardSample(honey)
+{
+	global buff_values, backpack_values, start_time
+	static session_start := 0, header := ""
+	if !IsSet(start_time)
+		return
+	if !session_start
+	{
+		session_start := DateDiff(start_time, "19700101000000", "S") - DateDiff(A_Now, A_NowUTC, "S")
+		for k in buff_values
+			header .= "," k
+		header := "time,session,honey,backpack" header
+	}
+	try DirCreate "settings\dashboard"
+	path := "settings\dashboard\samples.csv"
+
+	; keep about 14 days of samples
+	if (FileExist(path) && (FileGetSize(path) > 6000000))
+	{
+		try
+		{
+			old := FileRead(path)
+			old := SubStr(old, InStr(old, "`n", , Floor(StrLen(old)/2)) + 1)
+			FileDelete path
+			FileAppend header "`n" old, path
+		}
+	}
+
+	sec := 60*A_Min+A_Sec, i := (sec//6 = 0) ? 600 : sec//6
+	backpack := ""
+	for k,v in backpack_values
+		if ((k <= sec) && (k > sec - 60))
+			backpack := v
+	line := nowUnix() "," session_start "," (honey ? honey : "") "," backpack
+	for k,v in buff_values
+		line .= "," (v.Has(i) ? v[i] : "")
+	try FileAppend (FileExist(path) ? "" : header "`n") line "`n", path
 }
 
 /*************************************************************************************************************

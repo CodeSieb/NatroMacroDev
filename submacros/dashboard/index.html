@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Natro Dashboard</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script>try { const t = localStorage.getItem('natro-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+</head>
+<body>
+<div class="app">
+	<aside class="side" id="side">
+		<div class="brand">
+			<img src="icon.svg" alt="" width="28" height="28">
+			<div><strong>Natro</strong><span>Hive dashboard</span></div>
+		</div>
+		<nav>
+			<a href="#overview" data-page="overview"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z"/></svg>Overview</a>
+			<a href="#analytics" data-page="analytics"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Analytics</a>
+			<a href="#graphs" data-page="graphs"><svg viewBox="0 0 24 24"><path d="M3 17l5-6 4 4 8-9M3 21h18"/></svg>Hourly graphs</a>
+			<a href="#control" data-page="control"><svg viewBox="0 0 24 24"><path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0"/></svg>Remote control</a>
+			<a href="#log" data-page="log"><svg viewBox="0 0 24 24"><path d="M5 5h14M5 10h14M5 15h9M5 20h6"/></svg>Activity log</a>
+		</nav>
+		<div class="side-foot">
+			<button class="ghost" id="themeBtn" type="button">Toggle theme</button>
+			<small>Runs on this PC next to Natro Macro.</small>
+		</div>
+	</aside>
+
+	<main>
+		<header class="top">
+			<button class="ghost menu" id="menuBtn" type="button" aria-label="Menu">☰</button>
+			<div class="state" id="statePill"><span class="dot"></span><span id="stateText">Connecting…</span></div>
+			<div class="activity" id="activity">Waiting for the macro…</div>
+			<div class="quick">
+				<button type="button" data-action="start" class="btn ok">Start</button>
+				<button type="button" data-action="pause" class="btn">Pause</button>
+				<button type="button" data-action="stop" class="btn danger">Stop</button>
+			</div>
+		</header>
+
+		<!-- OVERVIEW -->
+		<section class="page" id="page-overview">
+			<h1>Overview</h1>
+			<div class="tiles" id="ovTiles"></div>
+			<div class="grid two">
+				<div class="card">
+					<div class="card-head"><h2>Honey, last 24 hours</h2><span class="muted" id="ovHoneyNote"></span></div>
+					<div class="chart" id="ovHoneyChart"></div>
+				</div>
+				<div class="card">
+					<div class="card-head"><h2>Recent activity</h2><a href="#log" class="muted">Full log</a></div>
+					<ul class="feed" id="ovFeed"></ul>
+				</div>
+			</div>
+			<div class="grid three">
+				<div class="card">
+					<div class="card-head"><h2>Planters</h2></div>
+					<div id="ovPlanters"></div>
+				</div>
+				<div class="card">
+					<div class="card-head"><h2>Nectars</h2><span class="muted">latest reading</span></div>
+					<div id="ovNectars"></div>
+				</div>
+				<div class="card">
+					<div class="card-head"><h2>Gather fields</h2></div>
+					<ol class="fields" id="ovFields"></ol>
+				</div>
+			</div>
+		</section>
+
+		<!-- ANALYTICS -->
+		<section class="page" id="page-analytics">
+			<div class="page-head">
+				<h1>Analytics</h1>
+				<div class="seg" id="anRange" role="group" aria-label="Time range">
+					<button type="button" data-range="1">24 h</button>
+					<button type="button" data-range="3">3 days</button>
+					<button type="button" data-range="7" class="on">7 days</button>
+					<button type="button" data-range="14">14 days</button>
+				</div>
+			</div>
+			<div class="tiles" id="anTiles"></div>
+			<div class="card">
+				<div class="card-head"><h2>Where the time went</h2><span class="muted">from the status log</span></div>
+				<div id="anSplit"></div>
+			</div>
+			<div class="grid two">
+				<div class="card">
+					<div class="card-head"><h2>Gather time by field</h2></div>
+					<div id="anFields"></div>
+				</div>
+				<div class="card">
+					<div class="card-head"><h2>Honey per hour by field</h2><span class="muted">hours spent mostly in one field</span></div>
+					<div id="anFieldHoney"></div>
+				</div>
+			</div>
+			<div class="grid two">
+				<div class="card">
+					<div class="card-head"><h2>Planter harvests by type</h2></div>
+					<div id="anPlanterType"></div>
+				</div>
+				<div class="card">
+					<div class="card-head"><h2>Planter harvests by field</h2></div>
+					<div id="anPlanterField"></div>
+				</div>
+			</div>
+			<div class="grid two">
+				<div class="card">
+					<div class="card-head"><h2>Events</h2></div>
+					<div id="anEvents"></div>
+				</div>
+				<div class="card">
+					<div class="card-head"><h2>Natro stats</h2><span class="muted">from the Status tab</span></div>
+					<table class="table" id="anStats"></table>
+				</div>
+			</div>
+		</section>
+
+		<!-- GRAPHS -->
+		<section class="page" id="page-graphs">
+			<div class="page-head">
+				<h1>Hourly graphs</h1>
+				<div class="seg" id="grRange" role="group" aria-label="Time range">
+					<button type="button" data-hours="1">1 h</button>
+					<button type="button" data-hours="6">6 h</button>
+					<button type="button" data-hours="12" class="on">12 h</button>
+					<button type="button" data-hours="24">24 h</button>
+					<button type="button" data-hours="48">48 h</button>
+				</div>
+			</div>
+			<div class="card">
+				<div class="card-head"><h2>Honey per hour</h2><span class="muted" id="grHourNote"></span></div>
+				<div class="chart" id="grHourly"></div>
+			</div>
+			<div class="grid two">
+				<div class="card">
+					<div class="card-head"><h2>Honey</h2></div>
+					<div class="chart" id="grHoney"></div>
+				</div>
+				<div class="card">
+					<div class="card-head"><h2>Backpack</h2></div>
+					<div class="chart" id="grBackpack"></div>
+				</div>
+			</div>
+			<div class="card">
+				<div class="card-head"><h2>Buffs</h2><span class="muted">uptime in the selected range</span></div>
+				<div class="buffs" id="grBuffs"></div>
+			</div>
+		</section>
+
+		<!-- CONTROL -->
+		<section class="page" id="page-control">
+			<h1>Remote control</h1>
+			<div class="grid two">
+				<div class="card">
+					<div class="card-head"><h2>Macro</h2></div>
+					<div class="controls">
+						<button type="button" data-action="start" class="btn big ok">Start</button>
+						<button type="button" data-action="pause" class="btn big">Pause / resume</button>
+						<button type="button" data-action="stop" class="btn big danger">Stop</button>
+						<button type="button" data-action="rejoin" class="btn big">Rejoin server</button>
+					</div>
+					<p class="muted small">Buttons do the same as the Start, Pause and Stop buttons in Natro. Rejoin closes Roblox and reconnects.</p>
+					<div id="ctlMsg" class="msg" role="status"></div>
+				</div>
+				<div class="card">
+					<div class="card-head"><h2>Screenshot</h2><button type="button" data-action="screenshot" class="btn">Take screenshot</button></div>
+					<div class="shot" id="shot"><span class="muted">No screenshot yet.</span></div>
+				</div>
+			</div>
+		</section>
+
+		<!-- LOG -->
+		<section class="page" id="page-log">
+			<div class="page-head">
+				<h1>Activity log</h1>
+				<input type="search" id="logFilter" placeholder="Filter, e.g. Planter or Vicious">
+			</div>
+			<div class="card">
+				<table class="table log" id="logTable"></table>
+			</div>
+		</section>
+	</main>
+</div>
+<div class="tip" id="tip" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>

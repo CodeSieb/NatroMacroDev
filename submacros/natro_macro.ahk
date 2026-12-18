@@ -923,6 +923,11 @@ nm_importConfig()
 		, "TimerY", 150
 		, "TimersOpen", 0)
 
+	config["Dashboard"] := Map("DashboardCheck", 1
+		, "DashboardPort", 8070
+		, "DashboardLAN", 0
+		, "DashboardKey", "")
+
 	local k, v, i, j
 	for k,v in config ; load the default values as globals, will be overwritten if a new value exists when reading
 		for i,j in v
@@ -2218,6 +2223,7 @@ A_TrayMenu.Add("Pause Macro", nm_pause)
 A_TrayMenu.Add("Stop Macro", stop)
 A_TrayMenu.Add()
 A_TrayMenu.Add("Show Timers", timers)
+A_TrayMenu.Add("Open Web Dashboard", nm_OpenDashboard)
 A_TrayMenu.Add()
 A_TrayMenu.Add("Close", (*) => ExitApp())
 A_TrayMenu.Add()
@@ -2808,7 +2814,7 @@ TabCtrl.UseTab("Status")
 MainGui.SetFont("w700")
 MainGui.Add("GroupBox", "x5 y23 w240 h210", "Status Log")
 MainGui.Add("GroupBox", "x250 y23 w245 h160", "Stats")
-MainGui.Add("GroupBox", "x250 y185 w245 h48", "Discord Integration")
+MainGui.Add("GroupBox", "x250 y185 w245 h48", "Discord / Web Dashboard")
 MainGui.SetFont("s8 cDefault Norm", "Tahoma")
 
 MainGui.Add("CheckBox", "x85 y23 Disabled vStatusLogReverse Checked" StatusLogReverse, "Reverse Order").OnEvent("Click", nm_StatusLogReverseCheck)
@@ -2822,7 +2828,8 @@ MainGui.SetFont("s8 cDefault Norm", "Tahoma")
 MainGui.Add("Text", "x255 y55 w119 h120 -Wrap vTotalStats")
 MainGui.Add("Text", "x375 y55 w119 h120 -Wrap vSessionStats")
 MainGui.Add("Button", "x290 y39 w50 h15 vResetTotalStats Disabled", "Reset").OnEvent("Click", nm_ResetTotalStats)
-MainGui.Add("Button", "x265 y202 w215 h24 vWebhookGUI Disabled", "Change Discord Settings").OnEvent("Click", nm_WebhookGUI)
+MainGui.Add("Button", "x256 y202 w114 h24 vWebhookGUI Disabled", "Discord Settings").OnEvent("Click", nm_WebhookGUI)
+MainGui.Add("Button", "x375 y202 w114 h24 vDashboardGUI Disabled", "Web Dashboard").OnEvent("Click", nm_DashboardGUI)
 nm_setStats()
 SetLoadingProgress(28)
 
@@ -4144,11 +4151,13 @@ nm_TabStatusLock(){
 	MainGui["StatusLogReverse"].Enabled := 0
 	MainGui["ResetTotalStats"].Enabled := 0
 	MainGui["WebhookGUI"].Enabled := 0
+	MainGui["DashboardGUI"].Enabled := 0
 }
 nm_TabStatusUnLock(){
 	MainGui["StatusLogReverse"].Enabled := 1
 	MainGui["ResetTotalStats"].Enabled := 1
 	MainGui["WebhookGUI"].Enabled := 1
+	MainGui["DashboardGUI"].Enabled := 1
 }
 nm_TabSettingsLock(){
 	global
@@ -8590,6 +8599,43 @@ nm_DebugLogGUI(*){
 	DebugLogGui.Add("Button", "xp+140 y5 h16", "Go To File").OnEvent("Click", (*) => Run('explorer.exe /e, /n, /select,"' A_WorkingDir '\settings\debug_log.txt"'))
 	DebugLogGui.Add("Button", "x10 yp+20 hp w200", "Copy Logs (" DebugHotkey ")").OnEvent("Click", nm_copyDebugLog)
 	DebugLogGui.Show("w210 h36")
+}
+nm_DashboardGUI(*){
+	global
+	GuiClose(*){
+		if (IsSet(DashboardGui) && IsObject(DashboardGui))
+			DashboardGui.Destroy(), DashboardGui := ""
+	}
+	GuiClose()
+	DashboardGui := Gui("+AlwaysOnTop -MinimizeBox +Owner" MainGui.Hwnd, "Web Dashboard")
+	DashboardGui.OnEvent("Close", GuiClose)
+	DashboardGui.SetFont("s8 cDefault Norm", "Tahoma")
+	DashboardGui.Add("CheckBox", "x10 y8 vDashboardCheck Checked" DashboardCheck, "Enable Web Dashboard").OnEvent("Click", nm_DashboardSave)
+	DashboardGui.Add("Text", "x10 y32", "Port:")
+	DashboardGui.Add("Edit", "x40 y29 w55 h18 Number Limit5 vDashboardPort", DashboardPort).OnEvent("Change", nm_DashboardSave)
+	DashboardGui.Add("CheckBox", "x10 y54 vDashboardLAN Checked" DashboardLAN, "Allow other devices on my network").OnEvent("Click", nm_DashboardSave)
+	DashboardGui.Add("Text", "x10 y78", "Access key:")
+	DashboardGui.Add("Edit", "x70 y75 w150 h18 Password vDashboardKey", DashboardKey).OnEvent("Change", nm_DashboardSave)
+	DashboardGui.Add("Text", "x10 y98 w210 cGray", "The key is required from other devices. Network access needs a one-time admin prompt.")
+	DashboardGui.Add("Button", "x10 y144 w210 h22", "Open Dashboard").OnEvent("Click", nm_OpenDashboard)
+	DashboardGui.Show("w230 h174")
+}
+nm_DashboardSave(*){
+	global
+	DashboardCheck := DashboardGui["DashboardCheck"].Value
+	DashboardPort := ((p := DashboardGui["DashboardPort"].Value) && (p >= 1024) && (p <= 65535)) ? Integer(p) : DashboardPort
+	DashboardLAN := DashboardGui["DashboardLAN"].Value
+	DashboardKey := RegExReplace(DashboardGui["DashboardKey"].Value, "[^\w\-]")
+	IniWrite DashboardCheck, "settings\nm_config.ini", "Dashboard", "DashboardCheck"
+	IniWrite DashboardPort, "settings\nm_config.ini", "Dashboard", "DashboardPort"
+	IniWrite DashboardLAN, "settings\nm_config.ini", "Dashboard", "DashboardLAN"
+	IniWrite DashboardKey, "settings\nm_config.ini", "Dashboard", "DashboardKey"
+}
+nm_OpenDashboard(*){
+	global DashboardCheck, DashboardPort
+	if !DashboardCheck
+		return MsgBox("The web dashboard is turned off. Turn it on in Status > Web Dashboard.", "Web Dashboard", 0x40030 " T30")
+	try Run "http://localhost:" DashboardPort "/"
 }
 nm_DebugLogCheck(*){
 	global
@@ -23678,9 +23724,10 @@ start(*){
 	)
 	;(re)start stat monitor
 	global SessionTotalHoney, HoneyAverage
-	if (discordCheck && (((discordMode = 0) && RegExMatch(webhook, "i)^https:\/\/(canary\.|ptb\.)?(discord|discordapp)\.com\/api\/webhooks\/([\d]+)\/([a-z0-9_-]+)$"))
+	StatReports := (discordCheck && (((discordMode = 0) && RegExMatch(webhook, "i)^https:\/\/(canary\.|ptb\.)?(discord|discordapp)\.com\/api\/webhooks\/([\d]+)\/([a-z0-9_-]+)$"))
 		|| ((discordMode = 1) && (ReportChannelCheck = 1) && (ReportChannelID || MainChannelID))))
-		run '"' exe_path64 '" /script "' A_WorkingDir '\submacros\StatMonitor.ahk" "' VersionID '"'
+	if (StatReports || DashboardCheck) ; the web dashboard needs the stat monitor for honey, backpack and buff graphs
+		run '"' exe_path64 '" /script "' A_WorkingDir '\submacros\StatMonitor.ahk" "' VersionID '" "' (StatReports ? 1 : 0) '"'
 	;start main loop
 	nm_setStatus("Begin", "Main Loop")
 	nm_Start()

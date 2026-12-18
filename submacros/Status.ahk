@@ -716,12 +716,14 @@ bitmaps["moon"] := Gdip_BitmapFromBase64("iVBORw0KGgoAAAANSUhEUgAAACgAAAAoCAMAAA
 discordUIDCommands_is_role := strlen(discordUIDCommands) && SubStr(discordUIDCommands, 1, 1) == "&"
 
 nm_StartSlashCommands()
+DashboardPID := 0, dashboard_recent := []
 
 Loop
 {
 	(status_buffer.Length > 0) && nm_status(status_buffer[1])
 	(Mod(A_Index, 5) = 0) && discord.GetCommands(MainChannelID)
 	(Mod(A_Index, 5) = 0) && nm_ReadSlashCommands()
+	(Mod(A_Index, 10) = 1) && nm_DashboardTick(A_Index)
 	(command_buffer.Length > 0) && nm_command(command_buffer[1])
 	(Mod(A_Index, 10) = 0) && nm_honey()
 	((DebugLogEnabled = 1) && (logsize > 8000000)) && nm_TrimLog(4194304) ; trim to 4MiB
@@ -767,10 +769,134 @@ nm_ReadSlashCommands()
 	}
 }
 
+; ▰▰▰▰▰▰▰▰▰▰▰▰
+; WEB DASHBOARD
+; ▰▰▰▰▰▰▰▰▰▰▰▰
+
+;runs about once a second: keeps the dashboard server (Dashboard.ps1) running, writes live.json and runs queued dashboard commands
+nm_DashboardTick(i)
+{
+	global DashboardPID, MacroState
+	static enabled := -1, port := 0, lan := -1, key := "", last := ""
+
+	; read settings every 10 seconds and (re)start the server when they change or it stopped
+	if (Mod(i, 100) = 1)
+	{
+		e := IniRead("settings\nm_config.ini", "Dashboard", "DashboardCheck", 1)
+		p := IniRead("settings\nm_config.ini", "Dashboard", "DashboardPort", 8070)
+		l := IniRead("settings\nm_config.ini", "Dashboard", "DashboardLAN", 0)
+		k := IniRead("settings\nm_config.ini", "Dashboard", "DashboardKey", "")
+		changed := (e != enabled) || (p != port) || (l != lan) || (k != key)
+		enabled := e, port := p, lan := l, key := k
+		if (changed && DashboardPID)
+			try ProcessClose(DashboardPID), DashboardPID := 0
+		if (enabled = 1) && !(DashboardPID && ProcessExist(DashboardPID))
+		{
+			try DirCreate "settings\dashboard\commands"
+			EnvSet "NATRO_DIR", A_WorkingDir
+			EnvSet "NATRO_STATUS_PID", ProcessExist()
+			EnvSet "NATRO_DASHBOARD_PORT", port
+			EnvSet "NATRO_DASHBOARD_LAN", lan
+			EnvSet "NATRO_DASHBOARD_KEY", key
+			try Run 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' A_ScriptDir '\Dashboard.ps1"', A_WorkingDir, "Hide", &DashboardPID
+			EnvSet "NATRO_DASHBOARD_KEY"
+		}
+	}
+	if (enabled != 1)
+		return
+
+	; live status for the dashboard
+	obj := Map("time", nowUnix(), "macroState", MacroState, "recent", dashboard_recent)
+	text := JSON.stringify(obj)
+	if (text != last)
+	{
+		try
+		{
+			f := FileOpen("settings\dashboard\live.json.tmp", "w-d", "UTF-8-RAW"), f.Write(text), f.Close()
+			FileMove "settings\dashboard\live.json.tmp", "settings\dashboard\live.json", 1
+			last := text
+		}
+	}
+
+	; commands from the dashboard (written by Dashboard.ps1)
+	Loop Files "settings\dashboard\commands\*.json"
+	{
+		try
+		{
+			cmd := JSON.parse(FileRead(A_LoopFileFullPath, "UTF-8"))
+			FileDelete A_LoopFileFullPath
+			if (cmd.Has("time") && (cmd["time"] < nowUnix() - 60)) ; left over while the macro was closed
+				continue
+			nm_DashboardCommand(cmd["action"])
+		}
+		catch
+			try FileDelete A_LoopFileFullPath
+	}
+}
+
+nm_DashboardCommand(action)
+{
+	global MacroState
+	DetectHiddenWindows 1
+	if !WinExist("natro_macro ahk_class AutoHotkey")
+		return nm_DashboardEvent("Dashboard", "Macro not found")
+	switch action, 0
+	{
+		case "start":
+		if (MacroState = 0)
+			PostMessage 0x5550, 1
+		case "pause":
+		if (MacroState != 0)
+			PostMessage 0x5550, 2
+		case "stop":
+		PostMessage 0x5550, 3
+		case "rejoin":
+		PostMessage 0x5557, 0
+		case "screenshot":
+		hwnd := GetRobloxHWND()
+		if hwnd && (GetRobloxClientPos(hwnd), windowWidth > 0)
+			pBM := Gdip_BitmapFromScreen(windowX "|" windowY "|" windowWidth "|" windowHeight)
+		else
+			pBM := Gdip_BitmapFromScreen()
+		Gdip_SaveBitmapToFile(pBM, "settings\dashboard\screenshot.jpg", 80)
+		Gdip_DisposeImage(pBM)
+		return
+		default:
+		return
+	}
+	nm_DashboardEvent("Dashboard", "Remote " action)
+}
+
+;keeps the last 40 statuses for live.json and appends every status to settings\dashboard\events.tsv (time, state, objective)
+nm_DashboardEvent(state, objective)
+{
+	global dashboard_recent
+	static path := "settings\dashboard\events.tsv"
+	objective := StrReplace(StrReplace(objective, "`r"), "`t", " ")
+	firstLine := (p := InStr(objective, "`n")) ? SubStr(objective, 1, p-1) : objective
+	t := nowUnix()
+	dashboard_recent.Push(Map("time", t, "state", state, "objective", StrReplace(objective, "`n", " - ")))
+	(dashboard_recent.Length > 40) && dashboard_recent.RemoveAt(1)
+	try
+	{
+		DirCreate "settings\dashboard"
+		if (FileExist(path) && (FileGetSize(path) > 4000000)) ; keep the newest half
+		{
+			old := FileRead(path, "UTF-8")
+			old := SubStr(old, InStr(old, "`n", , Floor(StrLen(old)/2)) + 1)
+			f := FileOpen(path, "w", "UTF-8-RAW"), f.Write(old), f.Close()
+		}
+		FileAppend t "`t" state "`t" firstLine "`n", path, "UTF-8-RAW"
+	}
+}
+
 nm_status(status)
 {
 	stateString := SubStr(status, InStr(status, "] ")+2)
 	state := SubStr(stateString, 1, InStr(stateString, ": ")-1), objective := SubStr(stateString, InStr(stateString, ": ")+2)
+
+	; record for the web dashboard
+	try nm_DashboardEvent(state, objective)
 
 	; write to debug log
 	global logsize
