@@ -6944,6 +6944,8 @@ nm_WebhookGUI(*){
 	DiscordGui.Show("NA")
 	DiscordGui.Add("Text", "x8 y0 w" w-16 " h32 vTitle")
 	DiscordGui.Add("Text", "x18 y5 w32 h24 vChangeMode")
+	DiscordGui.Add("Text", "x" w-196 " y40 w88 h28 vModeWebhook")
+	DiscordGui.Add("Text", "x" w-108 " y40 w88 h28 vModeBot")
 	DiscordGui.Add("Text", "x" w-42 " y4 w26 h26 vClose")
 
 	for k,v in enum
@@ -6997,6 +6999,12 @@ nm_WebhookGUI(*){
 		Gdip_FillRoundedRectanglePath(G, pBrush := Gdip_BrushCreateSolid(discordCheck ? 0xff4bb543 : 0xffff3333), x, 42, 40, 24, 12), Gdip_DeleteBrush(pBrush)
 		Gdip_FillEllipse(G, pBrush := Gdip_BrushCreateSolid(0xffffffff), x + (discordCheck ? 19 : 3), 45, 18, 18), Gdip_DeleteBrush(pBrush)
 		DiscordGui["DiscordCheck"].Move(x, 42, 40, 24), DiscordGui["DiscordCheck"].Visible := 1
+
+		; webhook / bot mode switch
+		Gdip_FillRoundedRectanglePath(G, pBrush := Gdip_BrushCreateSolid(0xff323942), w-196, 40, 176, 28, 14), Gdip_DeleteBrush(pBrush)
+		Gdip_FillRoundedRectanglePath(G, pBrush := Gdip_BrushCreateSolid(0xff5865f2), (discordMode = 0) ? w-194 : w-106, 42, 84, 24, 12), Gdip_DeleteBrush(pBrush)
+		Gdip_DrawOrientedString(G, "Webhook", "Calibri", 16, 1, w-196, 44, 88, 24, 0, pBrush := Gdip_BrushCreateSolid((discordMode = 0) ? 0xffffffff : 0xff9aa0a8), 0, 1), Gdip_DeleteBrush(pBrush)
+		Gdip_DrawOrientedString(G, "Bot", "Calibri", 16, 1, w-108, 44, 88, 24, 0, pBrush := Gdip_BrushCreateSolid((discordMode = 1) ? 0xffffffff : 0xff9aa0a8), 0, 1), Gdip_DeleteBrush(pBrush)
 		Gdip_FillRoundedRectanglePath(G, pBrush := Gdip_BrushCreateSolid(0xff323942), 20, 72, w-40, 50, 20), Gdip_DeleteBrush(pBrush)
 		pBrush := Gdip_BrushCreateSolid(0xff222932)
 		Gdip_FillRoundedRectanglePath(G, pBrush, 20, 72, w-136, 50, 20), Gdip_FillRectangle(G, pBrush, w-148, 72, 32, 50)
@@ -7138,6 +7146,14 @@ nm_WebhookGUI(*){
 			nm_WebhookGUI()
 			UpdateInt("discordMode")
 
+			case "ModeWebhook", "ModeBot":
+			if (discordMode != (name = "ModeBot"))
+			{
+				discordMode := (name = "ModeBot")
+				nm_WebhookGUI()
+				UpdateInt("discordMode")
+			}
+
 			case "Close":
 			ReplaceSystemCursors()
 			ExitApp
@@ -7233,7 +7249,7 @@ nm_WebhookGUI(*){
 		name := DiscordGui[hCtrl].Name
 		switch name, 0
 		{
-			case "ChangeMode", "Close", "DiscordCheck", "SSCheck", "CriticalCheck", "CopyDiscord", "PasteDiscord", "PasteMainID", "PasteReportID", "PasteUserID", "PasteUserID2":
+			case "ChangeMode", "ModeWebhook", "ModeBot", "Close", "DiscordCheck", "SSCheck", "CriticalCheck", "CopyDiscord", "PasteDiscord", "PasteMainID", "PasteReportID", "PasteUserID", "PasteUserID2":
 			hover_ctrl := hCtrl
 			ReplaceSystemCursors("IDC_HAND")
 			while (hCtrl = hover_ctrl)
