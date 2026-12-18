@@ -1093,7 +1093,8 @@ function saveSetting(key, value, msgEl) {
 	runCmd(`set ${key} ${v}`, null, { onDone: (items) => {
 		const t = items.map((i) => i.text || '').join(' ').replace(/[`*]/g, '');
 		if (msgEl) msgEl.textContent = t || 'Saved';
-		setTimeout(() => { loadSettings(); loadConfig(); }, 1200);
+		// a new field also gets that field's saved defaults (pattern, size, time...) in Natro, so read again a bit later
+		for (const ms of [1200, 4000]) setTimeout(() => { loadSettings(); loadConfig(); }, ms);
 	} });
 }
 $('#gfTable').addEventListener('change', (e) => {
