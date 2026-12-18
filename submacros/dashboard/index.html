@@ -20,7 +20,7 @@
 			<a href="#analytics" data-page="analytics"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Analytics</a>
 			<a href="#graphs" data-page="graphs"><svg viewBox="0 0 24 24"><path d="M3 17l5-6 4 4 8-9M3 21h18"/></svg>Hourly graphs</a>
 			<a href="#reports" data-page="reports"><svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM9 13h6M9 17h6M9 9h2"/></svg>Hourly reports</a>
-			<a href="#control" data-page="control"><svg viewBox="0 0 24 24"><path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0"/></svg>Remote control</a>
+			<a href="#control" data-page="control"><svg viewBox="0 0 24 24"><path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0"/></svg>Remote control<i class="navdot" id="updDot" hidden title="Update available"></i></a>
 			<a href="#log" data-page="log"><svg viewBox="0 0 24 24"><path d="M5 5h14M5 10h14M5 15h9M5 20h6"/></svg>Activity log</a>
 		</nav>
 		<div class="side-foot">
@@ -200,6 +200,15 @@
 					</div>
 					<p class="muted small">Buttons do the same as the Start, Pause and Stop buttons in Natro. Rejoin closes Roblox and reconnects.</p>
 					<div id="ctlMsg" class="msg" role="status"></div>
+				</div>
+				<div class="card">
+					<div class="card-head"><h2>Update macro</h2><button type="button" class="ghost" id="updCheck">Check again</button></div>
+					<table class="table upd">
+						<tr><td>Installed</td><td id="updInstalled">–</td></tr>
+						<tr><td>Newest</td><td id="updLatest">–</td></tr>
+					</table>
+					<div class="upd-row"><span id="updState" class="muted">Checking…</span><button type="button" class="btn ok" id="updBtn" disabled>Update now</button></div>
+					<p class="muted small">Downloads the newest version of your build from GitHub and keeps all your settings, patterns and paths. Natro closes, updates and starts again; this page reconnects by itself.</p>
 				</div>
 				<div class="card">
 					<div class="card-head"><h2>Desktop alerts</h2></div>

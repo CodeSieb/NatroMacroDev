@@ -870,6 +870,8 @@ nm_DashboardCommand(action)
 		PostMessage 0x5550, 3
 		case "rejoin":
 		PostMessage 0x5557, 0
+		case "update":
+		PostMessage 0x5561
 		case "screenshot":
 		hwnd := GetRobloxHWND()
 		if hwnd && (GetRobloxClientPos(hwnd), windowWidth > 0)

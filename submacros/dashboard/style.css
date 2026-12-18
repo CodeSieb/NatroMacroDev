@@ -219,3 +219,10 @@ main { padding: 0 28px 40px; min-width: 0; }
 .report-list .day { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-2); padding: 10px 10px 4px; }
 .report-img img { width: 100%; display: block; border-radius: 8px; }
 @media (max-width: 860px) { .reports { grid-template-columns: 1fr; } .report-list ul { max-height: 200px; } }
+
+/* update card */
+.upd td:first-child { color: var(--text-2); width: 90px; }
+.upd code { font-family: ui-monospace, Consolas, monospace; font-size: 12px; background: var(--surface-2); padding: 1px 6px; border-radius: 4px; }
+.upd-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 12px 0 6px; }
+.upd-row .new { color: var(--accent); font-weight: 600; }
+.navdot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-left: auto; }

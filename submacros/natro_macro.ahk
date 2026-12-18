@@ -110,6 +110,7 @@ OnMessage(0x5557, nm_ForceReconnect)
 OnMessage(0x5558, nm_AmuletPrompt)
 OnMessage(0x5559, nm_FindItem)
 OnMessage(0x5560, nm_copyDebugLog)
+OnMessage(0x5561, nm_RemoteBuildUpdate, 255)
 OnMessage(0x0020, nm_WM_SETCURSOR)
 
 ; set version identifier
@@ -11369,11 +11370,35 @@ nm_CheckBuildUpdate(manual := 0){
 		if manual
 			MsgBox("Could not check for updates!", "Natro Macro Update", 0x40010 " T30")
 }
+;update started from the web dashboard (Status.ahk posts 0x5561): no questions, progress goes to the status log
+nm_RemoteBuildUpdate(*){
+	SetTimer(() => nm_CheckBuildUpdate(2), -100)
+	return 0
+}
+;manual: 0 = check on start-up, 1 = Check for Updates button, 2 = web dashboard (updates without asking)
 nm_BuildUpdateHandler(manual, req){
 	global BuildRepo, BuildBranch, IgnoreBuildSHA, MacroState
 	local commit, sha, installed := "", message, title
 	if (req.readyState != 4)
 		return
+	if (manual = 2) {
+		if (req.status != 200)
+			return nm_setStatus("Update", "Could not reach GitHub (" req.status ")")
+		try {
+			commit := JSON.parse(req.responseText)
+			sha := commit["sha"]
+		} catch
+			return nm_setStatus("Update", "Could not read the latest version")
+		try installed := Trim(FileRead("settings\build_sha.txt"), " `t`r`n")
+		if (installed = sha)
+			return nm_setStatus("Update", "Already on the latest version")
+		if MacroState
+			return nm_setStatus("Update", "Stop the macro before updating")
+		nm_setStatus("Update", "Installing " SubStr(sha, 1, 7) ", Natro restarts")
+		Run 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' A_WorkingDir '\submacros\SelfUpdate.ps1" -Repo "' BuildRepo '" -Sha "' sha '" -Dir "' A_WorkingDir '" -WaitPid ' ProcessExist()
+		Sleep 1500 ; let Status.ahk log the status
+		ExitApp
+	}
 	if (req.status != 200) {
 		if manual
 			MsgBox("Could not check for updates! (GitHub answered " req.status ")", "Natro Macro Update", 0x40010 " T30")

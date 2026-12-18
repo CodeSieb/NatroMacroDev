@@ -81,7 +81,7 @@ async function sendAction(action, btn) {
 	try {
 		if (btn) btn.disabled = true;
 		await api('/api/command', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }) });
-		const words = { start: 'Start sent', pause: 'Pause / resume sent', stop: 'Stop sent', rejoin: 'Rejoin sent', screenshot: 'Taking a screenshot…' };
+		const words = { start: 'Start sent', pause: 'Pause / resume sent', stop: 'Stop sent', rejoin: 'Rejoin sent', screenshot: 'Taking a screenshot…', update: 'Update started, Natro will restart' };
 		toast(words[action] || 'Sent');
 		if (action === 'screenshot') loadScreenshot();
 		setTimeout(loadLive, 1200);
@@ -453,6 +453,7 @@ function renderLive() {
 		b.disabled = !ok || (a === 'start' && st.cls !== 'stopped') || (a === 'pause' && st.cls === 'stopped');
 	}
 	renderFeed(recent);
+	if (store.page === 'control') renderUpdate();
 	renderNow(st, recent);
 	checkAlerts(st, recent);
 	document.title = `${st.text} · Natro Dashboard`;
@@ -755,6 +756,45 @@ function refreshHoneyShot() {
 	next.onerror = () => { honeyBusy = false; };
 	next.src = `/api/honey?ts=${Date.now()}`;
 }
+
+/* ---------- update macro ---------- */
+let updInfo = null, updating = false;
+async function loadUpdate(refresh = false) {
+	try { updInfo = await (await api(`/api/update${refresh ? '?refresh=1' : ''}`)).json(); } catch (e) { /* offline */ }
+	renderUpdate();
+}
+function renderUpdate() {
+	const st = macroStatus();
+	const inst = updInfo && updInfo.installed, latest = updInfo && updInfo.latest;
+	const short = (sha) => `<code>${esc(String(sha).slice(0, 7))}</code>`;
+	$('#updInstalled').innerHTML = inst ? `${short(inst)} <span class="muted">${esc(updInfo.repo)} · ${esc(updInfo.branch)}</span>` : '<span class="muted">unknown (first start of this download)</span>';
+	$('#updLatest').innerHTML = latest ? `${short(latest.sha)} ${esc(latest.message)} <span class="muted">· ${esc(fmtDayClock(Date.parse(latest.date) / 1000))}</span>` : '<span class="muted">could not reach GitHub</span>';
+	const available = !!(latest && inst && latest.sha !== inst);
+	$('#updDot').hidden = !available;
+	const btn = $('#updBtn'), state = $('#updState');
+	if (updating) { state.textContent = st.cls === 'offline' ? 'Updating, Natro is restarting…' : 'Update started…'; btn.disabled = true; return; }
+	if (!latest) { state.textContent = 'Could not check for updates.'; btn.disabled = true; return; }
+	if (!available) { state.textContent = inst ? 'You have the newest version.' : 'Natro records the installed version on its next start.'; btn.disabled = true; return; }
+	if (st.cls === 'running' || st.cls === 'paused') { state.textContent = 'Update available. Stop the macro first.'; btn.disabled = true; return; }
+	if (st.cls === 'offline') { state.textContent = 'Update available. Open Natro to install it.'; btn.disabled = true; return; }
+	state.innerHTML = '<span class="new">Update available</span>';
+	btn.disabled = false;
+}
+$('#updCheck').addEventListener('click', () => loadUpdate(true));
+$('#updBtn').addEventListener('click', async () => {
+	if (!confirm('Update Natro now? Your settings are kept. Natro closes and starts again.')) return;
+	updating = true;
+	renderUpdate();
+	await sendAction('update');
+	// after Natro is back with the new version, stop showing "updating"
+	const t0 = Date.now();
+	const wait = setInterval(async () => {
+		await loadUpdate(true);
+		if ((updInfo && updInfo.latest && updInfo.installed === updInfo.latest.sha) || Date.now() - t0 > 300000) { updating = false; clearInterval(wait); renderUpdate(); }
+	}, 10000);
+});
+loadUpdate();
+setInterval(loadUpdate, 300000);
 
 /* ---------- hourly reports ---------- */
 let reportNames = [], reportSel = null;

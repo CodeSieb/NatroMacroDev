@@ -27,7 +27,9 @@ $commandDir = Join-Path $dataDir 'commands'
 $iniPath = Join-Path $root 'settings\nm_config.ini'
 $logFile = Join-Path $root 'settings\dashboard_log.txt'
 $utf8 = New-Object Text.UTF8Encoding($false)
-$actions = @('start', 'pause', 'stop', 'rejoin', 'screenshot')
+$actions = @('start', 'pause', 'stop', 'rejoin', 'screenshot', 'update')
+$script:updateCache = $null
+$script:updateCacheTime = [DateTime]::MinValue
 
 function Write-Log([string]$text) {
 	try {
@@ -55,7 +57,7 @@ function Get-Config {
 		'Status'   = '^(Total|Session)\w+$|^HoneyAverage$'
 		'Gather'   = '^FieldName\d$'
 		'Planters' = '^(Planter(Name|Field|HarvestTime|Nectar|EstPercent)\d|PlanterMode|MaxAllowedPlanters)$'
-		'Settings' = '^HiveSlot$'
+		'Settings' = '^(HiveSlot|BuildRepo|BuildBranch)$'
 		'Quests'   = '^(Polar|Honey|Black|Brown|Bucko|Riley)Quest(Check|Progress)$'
 	}
 	$result = @{}
@@ -93,6 +95,32 @@ function Get-LinesSince([string]$path, [long]$since, [bool]$hasHeader) {
 		if ([long]::TryParse($l.Substring(0, $sep), [ref]$t) -and $t -ge $since) { [void]$sb.Append($l).Append("`n") }
 	}
 	return $sb.ToString()
+}
+
+# installed and newest version of this build (checked on GitHub at most every 5 minutes)
+function Get-UpdateInfo([bool]$force) {
+	$cfg = Get-Config
+	$repo = 'CodeSieb/natromacrodev'; $branch = 'web-dashboard'
+	if ($cfg.Settings) {
+		if ($cfg.Settings.BuildRepo -match '^[\w.\-]+/[\w.\-]+$') { $repo = $cfg.Settings.BuildRepo }
+		if ($cfg.Settings.BuildBranch -match '^[\w.\-/]+$') { $branch = $cfg.Settings.BuildBranch }
+	}
+	$installed = ''
+	$shaFile = Join-Path $root 'settings\build_sha.txt'
+	if (Test-Path $shaFile) { $installed = (Read-Shared $shaFile).Trim() }
+	if ($force -or -not $script:updateCache -or $script:updateCache.key -ne "$repo/$branch" -or ((Get-Date) - $script:updateCacheTime).TotalMinutes -ge 5) {
+		$latest = $null
+		try {
+			[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+			$c = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/commits/$branch" -Headers @{ 'User-Agent' = 'NatroMacroDashboard'; 'Accept' = 'application/vnd.github+json' } -TimeoutSec 8
+			$d = $c.commit.committer.date
+			if ($d -is [datetime]) { $d = $d.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') }
+			$latest = @{ sha = [string]$c.sha; message = ([string]$c.commit.message -split "`n")[0]; date = [string]$d }
+		} catch { Write-Log "Update check failed: $($_.Exception.Message)" }
+		$script:updateCache = @{ key = "$repo/$branch"; latest = $latest }
+		$script:updateCacheTime = Get-Date
+	}
+	return @{ repo = $repo; branch = $branch; installed = $installed; latest = $script:updateCache.latest }
 }
 
 function Send-Bytes($ctx, [int]$status, [string]$type, [byte[]]$bytes) {
@@ -174,6 +202,7 @@ function Invoke-Request($ctx) {
 				Send-Text $ctx 200 'application/json; charset=utf-8' ('{"now":' + (Get-UnixNow) + ',"alive":' + $alive + ',"live":' + $live + '}')
 			}
 			'/api/config' { Send-Json $ctx (Get-Config) }
+			'/api/update' { Send-Json $ctx (Get-UpdateInfo ($req.QueryString['refresh'] -eq '1')) }
 			'/api/samples' {
 				$since = Get-QueryLong $req 'since' ((Get-UnixNow) - 7 * 86400)
 				Send-Text $ctx 200 'text/csv; charset=utf-8' (Get-LinesSince (Join-Path $dataDir 'samples.csv') $since $true)
