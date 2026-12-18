@@ -269,7 +269,7 @@ function Start-Gateway {
 # ---------- main ----------
 
 # only one helper per Natro folder; a new one waits until the old one has exited
-$mutex = New-Object Threading.Mutex($false, 'NatroMacroSlashCommands_' + ($root -replace '[\\:]', '_'))
+$mutex = [Threading.Mutex]::new($false, 'NatroMacroSlashCommands_' + ($root -replace '[\\/:]', '_'))
 try { $null = $mutex.WaitOne() } catch [Threading.AbandonedMutexException] {}
 
 if (-not (Test-Path $queueDir)) { New-Item -ItemType Directory -Path $queueDir | Out-Null }
