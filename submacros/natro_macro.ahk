@@ -2780,7 +2780,8 @@ MainGui.Add("Button", "x10 y40 w150 h40 vBasicEggHatcherButton Disabled", "Gifte
 MainGui.Add("Button", "x10 y82 w150 h40 vBitterberryFeederButton Disabled", "Bitterberry`nAuto-Feeder").OnEvent("Click", nm_BitterberryFeeder)
 MainGui.Add("Button", "x10 y124 w150 h40 vAutoMutatorButton Disabled", "Auto Jelly / SSA Roller").OnEvent("Click", blc_mutations)
 ;other tools
-MainGui.Add("Button", "x10 y184 w150 h42 vGenerateBeeListButton Disabled", "Export Hive Bee List`n(for Hive Builder)").OnEvent("Click", nm_GenerateBeeList)
+MainGui.Add("Button", "x10 y184 w150 h20 vGenerateBeeListButton Disabled", "Export Hive Bee List").OnEvent("Click", nm_GenerateBeeList)
+MainGui.Add("Button", "x10 y206 w150 h20 vCopySettingsButton Disabled", "Copy Settings...").OnEvent("Click", nm_CopySettingsButton)
 ;calculators
 MainGui.Add("Button", "x175 y40 w150 h40 vBSSCalculatorsButton Disabled", "BSS Calculators`n(Google Sheets)").OnEvent("Click", nm_BSSCalculators)
 ;fps editor
@@ -4237,6 +4238,7 @@ nm_TabMiscLock(){
 	MainGui["BasicEggHatcherButton"].Enabled := 0
 	MainGui["BitterberryFeederButton"].Enabled := 0
 	MainGui["GenerateBeeListButton"].Enabled := 0
+	MainGui["CopySettingsButton"].Enabled := 0
 	MainGui["BSSCalculatorsButton"].Enabled := 0
 	MainGui["AutoClickerGUI"].Enabled := 0
 	MainGui["RobloxFPSButton"].Enabled := 0
@@ -4252,6 +4254,7 @@ nm_TabMiscUnLock(){
 	MainGui["BasicEggHatcherButton"].Enabled := 1
 	MainGui["BitterberryFeederButton"].Enabled := 1
 	MainGui["GenerateBeeListButton"].Enabled := 1
+	MainGui["CopySettingsButton"].Enabled := 1
 	MainGui["BSSCalculatorsButton"].Enabled := 1
 	MainGui["AutoClickerGUI"].Enabled := 1
 	MainGui["RobloxFPSButton"].Enabled := 1
@@ -11284,6 +11287,105 @@ nm_priorityListGui(*) {
 	exec.StdIn.Write(script), exec.StdIn.Close()
 
 	return (PGUIPID := exec.ProcessID)
+}
+;copy settings between Natro versions: save them to a backup file, or load them from a backup file or another Natro folder
+;settings are stored as name=value lines and missing/unknown names are filled in/dropped on load, so this also works between versions
+nm_CopySettingsButton(*){
+	m := Menu()
+	m.Add("Save my settings to a backup file...", nm_ExportSettings)
+	m.Add("Load settings from a backup file...", nm_ImportSettingsFile)
+	m.Add("Copy settings from another Natro folder...", nm_ImportSettingsFolder)
+	m.Show()
+}
+nm_PSQuote(str) => "'" StrReplace(str, "'", "''") "'"
+nm_CopySettingsFiles(from, to){ ;copies the setting files (not logs or temporary files) and patterns that 'to' doesn't have yet
+	static skip := ["debug_log.txt", "slash_commands_log.txt"]
+	local n := 0
+	DirCreate to "\settings"
+	Loop Files from "\settings\*", "F" {
+		if ObjHasValue(skip, A_LoopFileName) || (A_LoopFileExt = "tmp")
+			continue
+		FileCopy A_LoopFileFullPath, to "\settings\" A_LoopFileName, 1
+		n++
+	}
+	if DirExist(from "\patterns") {
+		DirCreate to "\patterns"
+		Loop Files from "\patterns\*.ahk", "F"
+			if !FileExist(to "\patterns\" A_LoopFileName)
+				FileCopy A_LoopFileFullPath, to "\patterns\" A_LoopFileName
+	}
+	return n
+}
+nm_ExportSettings(*){
+	local path, tmp
+	path := FileSelect("S16", A_Desktop "\Natro Settings " FormatTime(, "yyyy-MM-dd") ".zip", "Save settings backup", "Settings backup (*.zip)")
+	if !path
+		return
+	if !(path ~= "i)\.zip$")
+		path .= ".zip"
+	tmp := A_Temp "\natro_settings_export"
+	try DirDelete tmp, 1
+	try {
+		nm_CopySettingsFiles(A_WorkingDir, tmp)
+		RunWait 'powershell.exe -NoProfile -WindowStyle Hidden -Command "Compress-Archive -Path ' nm_PSQuote(tmp "\*") ' -DestinationPath ' nm_PSQuote(path) ' -Force"', , "Hide"
+		if !FileExist(path)
+			throw Error("zip not created")
+		MsgBox "Saved your settings to:`n" path "`n`nTo use them in another Natro version, go to Misc > Copy Settings... > Load settings from a backup file.", "Copy Settings", 0x40040 " T60"
+	} catch as e
+		MsgBox "Could not save the settings backup!`n" e.Message, "Copy Settings", 0x40010 " T60"
+	try DirDelete tmp, 1
+}
+nm_ImportSettingsFile(*){
+	local path, tmp
+	path := FileSelect(1, A_Desktop, "Load settings backup", "Settings backup (*.zip)")
+	if !path
+		return
+	tmp := A_Temp "\natro_settings_import"
+	try DirDelete tmp, 1
+	RunWait 'powershell.exe -NoProfile -WindowStyle Hidden -Command "Expand-Archive -Path ' nm_PSQuote(path) ' -DestinationPath ' nm_PSQuote(tmp) ' -Force"', , "Hide"
+	nm_ImportSettingsFrom(tmp)
+	try DirDelete tmp, 1
+}
+nm_ImportSettingsFolder(*){
+	local folder := DirSelect("*" A_WorkingDir "\..", 0, "Select the Natro Macro folder to copy settings from (the folder with START.bat in it)")
+	if folder
+		nm_ImportSettingsFrom(folder)
+}
+nm_ImportSettingsFrom(from){
+	global MacroState
+	local backup
+	if !FileExist(from "\settings\nm_config.ini") {
+		; the zip or folder may contain one extra folder level, e.g. Natro_Macro_v1.0\settings
+		Loop Files from "\*", "D"
+			if FileExist(A_LoopFileFullPath "\settings\nm_config.ini") {
+				from := A_LoopFileFullPath
+				break
+			}
+	}
+	if !FileExist(from "\settings\nm_config.ini") {
+		MsgBox "No Natro settings found there!`nPick a backup made with 'Save my settings to a backup file', or a Natro folder that has settings\nm_config.ini in it.", "Copy Settings", 0x40010 " T60"
+		return
+	}
+	if (from = A_WorkingDir) {
+		MsgBox "That is this Natro folder. Pick a different one.", "Copy Settings", 0x40010 " T60"
+		return
+	}
+	if MacroState {
+		MsgBox "Stop the macro before loading settings.", "Copy Settings", 0x40010 " T60"
+		return
+	}
+	if (MsgBox("Replace your current settings with the ones from:`n" from "`n`nYour current settings are saved to the 'settings_before_import' folder first. Natro will restart after loading.", "Copy Settings", 0x40031) != "OK")
+		return
+	try {
+		backup := A_WorkingDir "\settings_before_import"
+		try DirDelete backup, 1
+		DirCopy A_WorkingDir "\settings", backup, 1
+		nm_CopySettingsFiles(from, A_WorkingDir)
+	} catch as e {
+		MsgBox "Could not copy the settings!`n" e.Message, "Copy Settings", 0x40010 " T60"
+		return
+	}
+	Reload
 }
 nm_copyDebugLog(param:="", *) {
 	static os_version := "", processorName := "", RAMAmount := 0
