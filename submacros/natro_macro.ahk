@@ -7150,7 +7150,9 @@ nm_WebhookGUI(*){
 		if !hCtrl
 			return
 
-		name := DiscordGui[hCtrl].Name
+		try name := DiscordGui[hCtrl].Name ; the control under the mouse can belong to another window
+		catch
+			return 0
 		switch name, 0
 		{
 			case "Title":
@@ -7261,7 +7263,9 @@ nm_WebhookGUI(*){
 		if (!hCtrl || (hCtrl = DiscordGui["Title"].Hwnd))
 			return 0
 
-		name := DiscordGui[hCtrl].Name
+		try name := DiscordGui[hCtrl].Name ; the control under the mouse can belong to another window
+		catch
+			return 0
 		switch name, 0
 		{
 			case "ChangeMode", "ModeWebhook", "ModeBot", "Close", "DiscordCheck", "SSCheck", "CriticalCheck", "CopyDiscord", "PasteDiscord", "PasteMainID", "PasteReportID", "PasteUserID", "PasteUserID2":
