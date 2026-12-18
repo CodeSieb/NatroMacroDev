@@ -746,6 +746,10 @@ nm_StartSlashCommands()
 	EnvSet "NATRO_BOT_TOKEN"
 }
 
+;number and duration formatting for the ?report command
+nm_ReportNum(n) => IsNumber(n) ? RegExReplace(Round(n), "\G\d+?(?=(\d{3})+(?:\D|$))", "$0,") : n
+nm_ReportDur(s) => (IsNumber(s) && (s > 0)) ? DurationFromSeconds(s, ((s >= 3600) ? "h'h' " : "") "m'm'") : "0m"
+
 ;moves slash commands written by SlashCommands.ps1 into the command buffer
 nm_ReadSlashCommands()
 {
@@ -2199,6 +2203,114 @@ nm_command(command)
 		Send (options := Trim(SubStr(command.content, InStr(command.content, name)+StrLen(name))))
 		discord.SendEmbed('Used ``````ahk\nSend \"' StrReplace(options, '"', '\"') '\"``````', 5066239, , , , id)
 
+
+		case "preset","presets":
+		DirCreate "settings\presets"
+		pname := Trim(params[3] " " params[4] " " params[5])
+		switch params[2], 0
+		{
+			case "save":
+			if !(pname ~= "^[\w -]{1,32}$")
+			{
+				discord.SendEmbed("Give the preset a name of up to 32 letters, numbers, spaces, - or _.\nExample: ``" commandPrefix "preset save blue fields``", 16711731, , , , id)
+			}
+			else
+			{
+				DirCreate "settings\presets\" pname
+				FileCopy "settings\nm_config.ini", "settings\presets\" pname "\nm_config.ini", 1
+				try FileCopy "settings\field_config.ini", "settings\presets\" pname "\field_config.ini", 1
+				discord.SendEmbed("Saved your current settings as preset **" pname "**.", 5066239, , , , id)
+			}
+
+			case "load":
+			if !((pname ~= "^[\w -]{1,32}$") && FileExist("settings\presets\" pname "\nm_config.ini"))
+			{
+				discord.SendEmbed("There is no preset called ``" StrReplace(pname, "``", "") "``.\nUse ``" commandPrefix "preset`` to list your presets.", 16711731, , , , id)
+			}
+			else
+			{
+				; keep the current [Status] section (Discord settings and stats), take every other section from the preset
+				current := FileRead("settings\nm_config.ini"), preset := FileRead("settings\presets\" pname "\nm_config.ini")
+				merged := ""
+				for part in [[preset, 0], [current, 1]]
+				{
+					section := ""
+					Loop Parse part[1], "`n", "`r"
+					{
+						if RegExMatch(A_LoopField, "^\[(.+)\]$", &m)
+							section := m[1]
+						if ((section = "Status") = part[2])
+							merged .= A_LoopField "`r`n"
+					}
+				}
+				f := FileOpen("settings\nm_config.ini", "w-d"), f.Write(merged), f.Close()
+				try FileCopy "settings\presets\" pname "\field_config.ini", "settings\field_config.ini", 1
+				DetectHiddenWindows 1
+				if WinExist("natro_macro ahk_class AutoHotkey")
+					PostMessage 0x5550, 3 ; reload Natro so it uses the loaded settings
+				discord.SendEmbed("Loaded preset **" pname "**. Natro is restarting with it, use ``" commandPrefix "start`` to start again.", 5066239, , , , id)
+			}
+
+			case "delete":
+			if ((pname ~= "^[\w -]{1,32}$") && DirExist("settings\presets\" pname))
+			{
+				DirDelete "settings\presets\" pname, 1
+				discord.SendEmbed("Deleted preset **" pname "**.", 5066239, , , , id)
+			}
+			else
+				discord.SendEmbed("There is no preset called ``" StrReplace(pname, "``", "") "``.", 16711731, , , , id)
+
+			default:
+			list := ""
+			Loop Files "settings\presets\*", "D"
+				if FileExist(A_LoopFileFullPath "\nm_config.ini")
+					list .= "\n- " A_LoopFileName
+			discord.SendEmbed(((list = "") ? "You have no presets yet." : "**Presets**" list)
+				. "\n\n``" commandPrefix "preset save <name>`` saves your current settings\n``" commandPrefix "preset load <name>`` switches to a preset\n``" commandPrefix "preset delete <name>`` deletes one", 5066239, , , , id)
+		}
+
+		case "report":
+		(vars := Map()).CaseSense := 0
+		str := IniRead("settings\nm_config.ini", "Status")
+		Loop Parse str, "`n", "`r" A_Space A_Tab
+			if (p := InStr(A_LoopField, "="))
+				vars[SubStr(A_LoopField, 1, p-1)] := SubStr(A_LoopField, p+1)
+		fields := ""
+		Loop 7
+			if ((fname := IniRead("settings\nm_config.ini", "Gather", "FieldName" A_Index, "None")) != "None")
+				fields .= ((fields = "") ? "" : ", ") fname
+		discord.SendEmbed("**Natro report**"
+			. "\nMacro: " ((MacroState = 2) ? "running" : (MacroState = 1) ? "paused" : "stopped")
+			. "\nGather fields: " ((fields = "") ? "none" : fields)
+			. "\n\n**This session**"
+			. "\nHoney: " nm_ReportNum(vars.Get("SessionTotalHoney", 0)) " (average " nm_ReportNum(vars.Get("HoneyAverage", 0)) " per hour)"
+			. "\nRuntime: " nm_ReportDur(vars.Get("SessionRuntime", 0)) " (gathering " nm_ReportDur(vars.Get("SessionGatherTime", 0)) ", converting " nm_ReportDur(vars.Get("SessionConvertTime", 0)) ")"
+			. "\nKills: " vars.Get("SessionViciousKills", 0) " vicious, " vars.Get("SessionBossKills", 0) " bosses, " vars.Get("SessionBugKills", 0) " bugs"
+			. "\nPlanters collected: " vars.Get("SessionPlantersCollected", 0) ", quests done: " vars.Get("SessionQuestsComplete", 0) ", disconnects: " vars.Get("SessionDisconnects", 0)
+			. "\n\n**All time**"
+			. "\nRuntime: " nm_ReportDur(vars.Get("TotalRuntime", 0)) ", vicious kills: " vars.Get("TotalViciousKills", 0) ", planters: " vars.Get("TotalPlantersCollected", 0) ", quests: " vars.Get("TotalQuestsComplete", 0)
+			. "\n-# Session numbers are saved by Natro while it runs, so they can be a little behind.", 5066239, , , , id)
+
+		case "reset":
+		if (MacroState = 2)
+		{
+			discord.SendEmbed("Pause or stop the macro before resetting, so it doesn't lose track of where it is.", 16711731, , , , id)
+		}
+		else if !(hwnd := GetRobloxHWND())
+		{
+			discord.SendEmbed("No Roblox window found!", 16711731, , , , id)
+		}
+		else
+		{
+			ActivateRoblox()
+			Sleep 200
+			SendEvent "{Esc}"
+			Sleep 400
+			SendEvent "r"
+			Sleep 400
+			SendEvent "{Enter}"
+			discord.SendEmbed("Reset your character.", 5066239, , , , id)
+		}
 
 		case "quests","quest":
 		msg := ""

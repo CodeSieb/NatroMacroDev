@@ -70,6 +70,13 @@ $commands = @(
 	@{ name = 'logs'; description = 'Upload the current debug log file' },
 	@{ name = 'timers'; description = 'Show the collect timers' },
 	@{ name = 'quests'; description = 'Show your active quests and their progress' },
+	@{ name = 'report'; description = 'Show a report of this session' },
+	@{ name = 'reset'; description = 'Reset your character (pause or stop the macro first)' },
+	@{ name = 'preset'; description = 'List, save, load or delete settings presets'; options = @(
+		@{ type = 1; name = 'list'; description = 'List your presets' },
+		@{ type = 1; name = 'save'; description = 'Save your current settings as a preset'; options = @(@{ type = 3; name = 'name'; description = 'Preset name'; required = $true }) },
+		@{ type = 1; name = 'load'; description = 'Switch to a preset (Natro restarts)'; options = @(@{ type = 3; name = 'name'; description = 'Preset name'; required = $true }) },
+		@{ type = 1; name = 'delete'; description = 'Delete a preset'; options = @(@{ type = 3; name = 'name'; description = 'Preset name'; required = $true }) }) },
 	@{ name = 'help'; description = 'Show the macro command help' },
 	@{ name = 'ping'; description = 'Check that the macro bot is online' },
 	@{ name = 'shift'; description = 'Turn shift lock on or off'; options = @(
@@ -120,6 +127,13 @@ function Convert-Interaction($data) {
 		'logs' { return @(@{ text = 'log' }) }
 		'timers' { return @(@{ text = 'timers' }) }
 		'quests' { return @(@{ text = 'quests' }) }
+		'report' { return @(@{ text = 'report' }) }
+		'reset' { return @(@{ text = 'reset' }) }
+		'preset' {
+			$sub = @($opts)[0]
+			if ($sub.name -eq 'list') { return @(@{ text = 'preset' }) }
+			return @(@{ text = ('preset ' + $sub.name + ' ' + (Get-Option $sub.options 'name')).Trim() })
+		}
 		'help' { return @(@{ text = 'help' }) }
 		'shift' { return @(@{ text = 'shiftlock ' + (Get-Option $opts 'state') }) }
 		'rejoin' {
