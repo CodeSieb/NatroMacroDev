@@ -2787,7 +2787,7 @@ MainGui.Add("GroupBox", "x170 y24 w160 h62", "Calculators")
 MainGui.Add("GroupBox", "x170 y106 w160 h62", "Roblox FPS Editor")
 MainGui.Add("GroupBox", "x170 y168 w160 h62 vAutoClickerButton", "AutoClicker (" AutoClickerHotkey ")")
 MainGui.Add("GroupBox", "x335 y24 w160 h84", "Macro Tools")
-MainGui.Add("GroupBox", "x335 y108 w160 h60", "Discord Tools")
+MainGui.Add("GroupBox", "x335 y108 w160 h60", "Discord && Logs")
 MainGui.Add("GroupBox", "x335 y168 w160 h62", "Bugs and Suggestions")
 MainGui.SetFont("s9 cDefault Norm", "Tahoma")
 ;hive tools
@@ -2809,7 +2809,8 @@ MainGui.Add("Button", "x340 y40 w150 h20 vHotkeyGUI Disabled", "Change Hotkeys")
 MainGui.Add("Button", "x340 y62 w150 h20 vDebugLogGUI Disabled", "Debug Options").OnEvent("Click", nm_DebugLogGUI)
 MainGui.Add("Button", "x340 y84 w150 h20 vAutoStartManagerGUI Disabled", "Auto-Start Manager").OnEvent("Click", nm_AutoStartManager)
 ;discord tools
-MainGui.Add("Button", "x340 y124 w150 h40 vNightAnnouncementGUI Disabled", "Night Detection`nAnnouncement").OnEvent("Click", nm_NightAnnouncementGUI)
+MainGui.Add("Button", "x340 y124 w150 h20 vNightAnnouncementGUI Disabled", "Night Announcement").OnEvent("Click", nm_NightAnnouncementGUI)
+MainGui.Add("Button", "x340 y146 w150 h20 vCopyHelpLogButton", "Copy Log for Help").OnEvent("Click", nm_CopyHelpLog)
 ;reporting
 MainGui.Add("Button", "x340 y184 w150 h20 vReportBugButton Disabled", "Report Bugs").OnEvent("Click", nm_ReportBugButton)
 MainGui.Add("Button", "x340 y206 w150 h20 vMakeSuggestionButton Disabled", "Make Suggestions").OnEvent("Click", nm_MakeSuggestionButton)
@@ -11510,6 +11511,31 @@ nm_ImportSettingsFrom(from){
 		return
 	}
 	Reload
+}
+;copies the debug report, the settings that matter for joining and claiming a hive, and the end of the debug log
+nm_CopyHelpLog(*){
+	global HiveSlot, HiveBees, ClaimMethod, ReconnectMethod, MoveMethod, MoveSpeedNum, NewWalk, PrivServer, KeyDelay, VersionID
+	local report, lines, tail := "", n, i, logText := ""
+	try nm_copyDebugLog(1)
+	report := A_Clipboard
+	report .= "`n``````md`n# Hive and join settings"
+		. "`n- Version: " VersionID
+		. "`n- Hive Slot: " HiveSlot " (Hive Bees: " HiveBees ")"
+		. "`n- Claim Method: " ClaimMethod
+		. "`n- Reconnect Method: " ReconnectMethod
+		. "`n- Private Server Link: " ((PrivServer = "") ? "not set" : "set")
+		. "`n- Move Method: " MoveMethod ", Move Speed: " MoveSpeedNum ", New Walk: " NewWalk ", Key Delay: " KeyDelay
+		. "`n``````"
+	try logText := FileRead("settings\debug_log.txt")
+	lines := StrSplit(RTrim(logText, "`r`n"), "`n", "`r")
+	n := lines.Length
+	Loop Min(n, 120) {
+		i := n - Min(n, 120) + A_Index
+		tail .= "`n" lines[i]
+	}
+	report .= "`n``````md`n# Last " Min(n, 120) " lines of debug_log.txt" tail "`n``````"
+	A_Clipboard := report
+	MsgBox "Copied the debug report, your hive settings and the end of the log to your clipboard.`n`nPaste it into the chat with Ctrl+V.", "Copy Log for Help", 0x40040 " T20"
 }
 nm_copyDebugLog(param:="", *) {
 	static os_version := "", processorName := "", RAMAmount := 0
