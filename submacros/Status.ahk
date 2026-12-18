@@ -724,7 +724,7 @@ Loop
 	(Mod(A_Index, 5) = 0) && discord.GetCommands(MainChannelID)
 	(Mod(A_Index, 5) = 0) && nm_ReadSlashCommands()
 	(Mod(A_Index, 10) = 1) && nm_DashboardTick(A_Index)
-	(command_buffer.Length > 0) && nm_command(command_buffer[1])
+	(command_buffer.Length > 0) && nm_RunCommand(command_buffer[1])
 	(Mod(A_Index, 10) = 0) && nm_honey()
 	((DebugLogEnabled = 1) && (logsize > 8000000)) && nm_TrimLog(4194304) ; trim to 4MiB
 	Sleep 100
@@ -754,8 +754,6 @@ nm_ReportDur(s) => (IsNumber(s) && (s > 0)) ? DurationFromSeconds(s, ((s >= 3600
 nm_ReadSlashCommands()
 {
 	global commandPrefix, SlashCommandsPID
-	if !SlashCommandsPID
-		return
 	Loop Files "settings\slash_queue\*.json"
 	{
 		try
@@ -766,7 +764,10 @@ nm_ReadSlashCommands()
 			FileDelete A_LoopFileFullPath
 			if (obj.Has("notBefore") && (obj["notBefore"] < nowUnix() - 120)) ; too old, e.g. left over while the macro was closed
 				continue
-			command_buffer.Push({content: commandPrefix obj["content"], id: obj["id"], url: "", user_id: obj["user_id"]})
+			if (SubStr(obj["id"], 1, 4) = "dash") ; follow-up of a dashboard command (e.g. a finished clip)
+				command_buffer.Push({content: commandPrefix obj["content"], id: obj["id"], url: "", user_id: "", dashboard: 1})
+			else if SlashCommandsPID
+				command_buffer.Push({content: commandPrefix obj["content"], id: obj["id"], url: "", user_id: obj["user_id"]})
 		}
 		catch
 			try FileDelete A_LoopFileFullPath
@@ -810,7 +811,10 @@ nm_DashboardTick(i)
 		return
 
 	; live status for the dashboard
-	obj := Map("time", nowUnix(), "macroState", MacroState, "recent", dashboard_recent)
+	obj := Map("time", nowUnix(), "macroState", MacroState, "recent", dashboard_recent
+		, "roblox", WinExist("Roblox ahk_exe RobloxPlayerBeta.exe") ? 1 : 0
+		, "discord", (discordCheck = 1) ? ((discordMode = 1) ? "bot" : "webhook") : "off"
+		, "slash", (SlashCommandsPID && ProcessExist(SlashCommandsPID)) ? 1 : 0)
 	text := JSON.stringify(obj)
 	if (text != last)
 	{
@@ -845,16 +849,23 @@ nm_DashboardTick(i)
 			FileDelete A_LoopFileFullPath
 			if (cmd.Has("time") && (cmd["time"] < nowUnix() - 60)) ; left over while the macro was closed
 				continue
-			nm_DashboardCommand(cmd["action"])
+			nm_DashboardCommand(cmd["action"], cmd)
 		}
 		catch
 			try FileDelete A_LoopFileFullPath
 	}
 }
 
-nm_DashboardCommand(action)
+nm_DashboardCommand(action, cmd := Map())
 {
-	global MacroState
+	global MacroState, commandPrefix
+	; any bot command, e.g. "planters" or "preset save blue": runs like a Discord command, the reply goes to the dashboard
+	if (action = "cmd")
+	{
+		if (cmd.Has("text") && cmd.Has("id") && (SubStr(cmd["id"], 1, 4) = "dash"))
+			command_buffer.Push({content: commandPrefix cmd["text"], id: cmd["id"], url: "", user_id: "", dashboard: 1})
+		return
+	}
 	DetectHiddenWindows 1
 	if !WinExist("natro_macro ahk_class AutoHotkey")
 		return nm_DashboardEvent("Dashboard", "Macro not found")
@@ -872,6 +883,16 @@ nm_DashboardCommand(action)
 		PostMessage 0x5557, 0
 		case "update":
 		PostMessage 0x5561
+		case "helplog":
+		try FileDelete "settings\dashboard\helplog.txt"
+		PostMessage 0x5562
+		return
+		case "exportsettings":
+		PostMessage 0x5563
+		return
+		case "importsettings":
+		PostMessage 0x5564
+		return
 		case "screenshot":
 		hwnd := GetRobloxHWND()
 		if hwnd && (GetRobloxClientPos(hwnd), windowWidth > 0)
@@ -885,6 +906,52 @@ nm_DashboardCommand(action)
 		return
 	}
 	nm_DashboardEvent("Dashboard", "Remote " action)
+}
+
+;runs one bot command; for dashboard commands the Discord replies are collected and saved for the dashboard
+nm_RunCommand(command)
+{
+	if (SubStr(command.id, 1, 4) != "dash")
+		return nm_command(command)
+	discord.capture := command.id, discord.captured := []
+	try
+		nm_command(command)
+	catch as e
+	{
+		discord.CaptureText("Error: " e.Message, 16711731)
+		if (command_buffer.Length && (command_buffer[1] = command))
+			command_buffer.RemoveAt(1)
+	}
+	items := discord.captured
+	discord.capture := "", discord.captured := []
+	nm_DashboardSaveReply(command.id, items)
+}
+
+;writes settings\dashboard\replies\<id>.json; follow-ups with the same id (e.g. a finished clip) are added to it
+nm_DashboardSaveReply(id, items)
+{
+	dir := "settings\dashboard\replies"
+	try DirCreate dir
+	path := dir "\" id ".json"
+	all := []
+	try
+	{
+		old := JSON.parse(FileRead(path, "UTF-8"))
+		for item in old["items"]
+			all.Push(item)
+	}
+	for item in items
+		all.Push(item)
+	(all.Length = 0) && all.Push(Map("type", "text", "text", "Done (no reply).", "color", 0))
+	try
+	{
+		f := FileOpen(path ".tmp", "w", "UTF-8-RAW"), f.Write(JSON.stringify(Map("id", id, "time", nowUnix(), "items", all))), f.Close()
+		FileMove path ".tmp", path, 1
+	}
+	; remove replies older than a day
+	Loop Files dir "\*.*"
+		if (DateDiff(A_Now, A_LoopFileTimeModified, "Hours") >= 24)
+			try FileDelete A_LoopFileFullPath
 }
 
 ;keeps the last 40 statuses for live.json and appends every status to settings\dashboard\events.tsv (time, state, objective)
@@ -1064,7 +1131,7 @@ nm_command(command)
 
 	id := command.id, params := [], user_id := command.user_id
 
-	if !UserHasPermission() {
+	if !command.HasOwnProp("dashboard") && !UserHasPermission() {
 		discord.SendEmbed("Only <@" discordUIDCommands "> can use commands", 16711731,,,,id)
 		return command_buffer.RemoveAt(1)
 	}
@@ -2939,7 +3006,9 @@ nm_sendPostData(wParam, lParam, *) ; currently only ReportChannelID
 {
 	Critical
 	global ReportChannelID, MainChannelID
-	discord.SendMessageAPI(StrGet(NumGet(lParam + 2*A_PtrSize, "UPtr")), "application/json", (StrLen(ReportChannelID) > 16) ? ReportChannelID : MainChannelID)
+	capture := discord.capture, discord.capture := "" ; can interrupt a dashboard command, this one must still go to Discord
+	try discord.SendMessageAPI(StrGet(NumGet(lParam + 2*A_PtrSize, "UPtr")), "application/json", (StrLen(ReportChannelID) > 16) ? ReportChannelID : MainChannelID)
+	discord.capture := capture
 	return 0
 }
 
@@ -3019,6 +3088,11 @@ nm_sendHeartbeat(*)
 
 nm_sendItemPicture(wParam, lParam,*) {
 	critical
+	capture := discord.capture, discord.capture := "" ; can interrupt a dashboard command
+	try nm_sendItemPictureInner(wParam, lParam)
+	discord.capture := capture
+}
+nm_sendItemPictureInner(wParam, lParam) {
 	switch wParam {
 		case 0:
 			switch lParam {

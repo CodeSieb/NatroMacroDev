@@ -8,6 +8,59 @@ class discord
 {
 	static baseURL := "https://discord.com/api/v10/"
 
+	; web dashboard: while capture holds a command id, messages are not sent to Discord but collected in
+	; captured (text, images and files saved to settings\dashboard\replies) so the dashboard can show them
+	static capture := "", captured := []
+
+	static CaptureText(text, color := 0)
+	{
+		text := Trim(text, " `t`r`n")
+		if (text != "")
+			this.captured.Push(Map("type", "text", "text", text, "color", color))
+	}
+
+	static CaptureJSON(text)
+	{
+		try obj := JSON.parse(text)
+		catch
+			return this.CaptureText(text)
+		if !(obj is Map)
+			return
+		(obj.Has("content") && obj["content"] is String) && this.CaptureText(obj["content"])
+		if (obj.Has("embeds") && obj["embeds"] is Array)
+			for embed in obj["embeds"]
+			{
+				if !(embed is Map)
+					continue
+				str := ""
+				(embed.Has("title") && embed["title"] is String) && (str .= "**" embed["title"] "**`n")
+				(embed.Has("description") && embed["description"] is String) && (str .= embed["description"] "`n")
+				if (embed.Has("fields") && embed["fields"] is Array)
+					for field in embed["fields"]
+						(field is Map) && (str .= "**" (field.Has("name") ? field["name"] : "") "**`n" (field.Has("value") ? field["value"] : "") "`n")
+				this.CaptureText(str, embed.Has("color") ? embed["color"] : 0)
+			}
+	}
+
+	static CaptureFile(source := "", pBitmap := 0, filename := "")
+	{
+		try DirCreate "settings\dashboard\replies"
+		SplitPath filename, , , &ext
+		ext := RegExReplace(ext, "[^\w]")
+		name := this.capture "_" A_TickCount (this.captured.Length + 1) "." ; unique, follow-ups reuse the id ((ext != "") ? ext : (pBitmap ? "png" : "bin"))
+		path := "settings\dashboard\replies\" name
+		try
+		{
+			if pBitmap
+				Gdip_SaveBitmapToFile(pBitmap, path)
+			else if (FileGetSize(source) <= 52428800)
+				FileCopy source, path, 1
+			else
+				return this.CaptureText("File too big to show: " filename)
+			this.captured.Push(Map("type", (pBitmap || (ext ~= "i)^(png|jpe?g|gif|bmp|webp)$")) ? "image" : (ext ~= "i)^(mp4|webm)$") ? "video" : "file", "file", name, "name", filename))
+		}
+	}
+
 	static SendEmbed(message, color:=3223350, content:="", pBitmap:=0, channel:="", replyID:=0)
 	{
 		payload_json :=
@@ -100,6 +153,12 @@ class discord
 	static SendMessageAPI(postdata, contentType:="application/json", channel:="", url:="")
 	{
 		global webhook, bottoken, discordMode, MainChannelCheck, MainChannelID
+
+		if (this.capture != "")
+		{
+			(postdata is String) && this.CaptureJSON(postdata) ; form data was already captured in CreateFormData
+			return "{}"
+		}
 
 		if (!channel && (discordMode = 1))
 		{
@@ -227,6 +286,8 @@ class discord
 
 	static EditMessageAPI(id, postdata, contentType:="application/json", channel:="")
 	{
+		if (this.capture != "")
+			return "{}"
 		if (!channel && (discordMode = 1))
 		{
 			if (MainChannelCheck = 1)
@@ -261,6 +322,17 @@ class discord
 
 		chars := Sort(chars, "D| Random")
 		boundary := SubStr(StrReplace(chars, "|"), 1, 12)
+		if (this.capture != "")
+			for field in fields
+			{
+				if field.Has("pBitmap")
+					this.CaptureFile(, field["pBitmap"], field.Has("filename") ? field["filename"] : "image.png")
+				else if field.Has("file")
+					this.CaptureFile(field["file"], , field.Has("filename") ? field["filename"] : field["file"])
+				else if (field.Has("content") && (field["name"] = "payload_json"))
+					this.CaptureJSON(field["content"])
+			}
+
 		hData := DllCall("GlobalAlloc", "UInt", 0x2, "UPtr", 0, "Ptr")
 		DllCall("ole32\CreateStreamOnHGlobal", "Ptr", hData, "Int", 0, "PtrP", &pStream:=0, "UInt")
 

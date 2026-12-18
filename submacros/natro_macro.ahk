@@ -111,6 +111,9 @@ OnMessage(0x5558, nm_AmuletPrompt)
 OnMessage(0x5559, nm_FindItem)
 OnMessage(0x5560, nm_copyDebugLog)
 OnMessage(0x5561, nm_RemoteBuildUpdate, 255)
+OnMessage(0x5562, nm_RemoteHelpLog, 255)
+OnMessage(0x5563, nm_RemoteExportSettings, 255)
+OnMessage(0x5564, nm_RemoteImportSettings, 255)
 OnMessage(0x0020, nm_WM_SETCURSOR)
 
 ; set version identifier
@@ -11545,7 +11548,38 @@ nm_ImportSettingsFolder(*){
 	if folder
 		nm_ImportSettingsFrom(folder)
 }
-nm_ImportSettingsFrom(from){
+;web dashboard: settings backup to settings\dashboard\settings_backup.zip, and loading settings\dashboard\import.zip
+nm_RemoteExportSettings(*){
+	SetTimer(nm_DashboardExportSettings, -50)
+	return 0
+}
+nm_DashboardExportSettings(){
+	local tmp := A_Temp "\natro_settings_export", path := A_WorkingDir "\settings\dashboard\settings_backup.zip"
+	try DirDelete tmp, 1
+	try FileDelete path
+	try {
+		nm_CopySettingsFiles(A_WorkingDir, tmp)
+		RunWait 'powershell.exe -NoProfile -WindowStyle Hidden -Command "Compress-Archive -Path ' nm_PSQuote(tmp "\*") ' -DestinationPath ' nm_PSQuote(path) ' -Force"', , "Hide"
+	}
+	try DirDelete tmp, 1
+	nm_setStatus("Settings", FileExist(path) ? "Backup ready to download" : "Could not make the backup")
+}
+nm_RemoteImportSettings(*){
+	SetTimer(nm_DashboardImportSettings, -50)
+	return 0
+}
+nm_DashboardImportSettings(){
+	local tmp := A_Temp "\natro_settings_import", zip := A_WorkingDir "\settings\dashboard\import.zip"
+	if !FileExist(zip)
+		return
+	try DirDelete tmp, 1
+	RunWait 'powershell.exe -NoProfile -WindowStyle Hidden -Command "Expand-Archive -Path ' nm_PSQuote(zip) ' -DestinationPath ' nm_PSQuote(tmp) ' -Force"', , "Hide"
+	try FileDelete zip
+	nm_ImportSettingsFrom(tmp, 1)
+	try DirDelete tmp, 1
+}
+;quiet = 1 (web dashboard): no questions, messages go to the status log
+nm_ImportSettingsFrom(from, quiet := 0){
 	global MacroState
 	local backup
 	if !FileExist(from "\settings\nm_config.ini") {
@@ -11557,6 +11591,8 @@ nm_ImportSettingsFrom(from){
 			}
 	}
 	if !FileExist(from "\settings\nm_config.ini") {
+		if quiet
+			return nm_setStatus("Settings", "No Natro settings found in the uploaded backup")
 		MsgBox "No Natro settings found there!`nPick a backup made with 'Save my settings to a backup file', or a Natro folder that has settings\nm_config.ini in it.", "Copy Settings", 0x40010 " T60"
 		return
 	}
@@ -11565,10 +11601,12 @@ nm_ImportSettingsFrom(from){
 		return
 	}
 	if MacroState {
+		if quiet
+			return nm_setStatus("Settings", "Stop the macro before loading settings")
 		MsgBox "Stop the macro before loading settings.", "Copy Settings", 0x40010 " T60"
 		return
 	}
-	if (MsgBox("Replace your current settings with the ones from:`n" from "`n`nYour current settings are saved to the 'settings_before_import' folder first. Natro will restart after loading.", "Copy Settings", 0x40031) != "OK")
+	if !quiet && (MsgBox("Replace your current settings with the ones from:`n" from "`n`nYour current settings are saved to the 'settings_before_import' folder first. Natro will restart after loading.", "Copy Settings", 0x40031) != "OK")
 		return
 	try {
 		backup := A_WorkingDir "\settings_before_import"
@@ -11576,13 +11614,34 @@ nm_ImportSettingsFrom(from){
 		DirCopy A_WorkingDir "\settings", backup, 1
 		nm_CopySettingsFiles(from, A_WorkingDir)
 	} catch as e {
+		if quiet
+			return nm_setStatus("Settings", "Could not copy the settings: " e.Message)
 		MsgBox "Could not copy the settings!`n" e.Message, "Copy Settings", 0x40010 " T60"
 		return
 	}
+	quiet && nm_setStatus("Settings", "Loaded the uploaded settings, Natro restarts")
 	Reload
 }
 ;copies the debug report, the settings that matter for joining and claiming a hive, and the end of the debug log
 nm_CopyHelpLog(*){
+	A_Clipboard := nm_BuildHelpLog()
+	MsgBox "Copied the debug report, your hive settings and the end of the log to your clipboard.`n`nPaste it into the chat with Ctrl+V.", "Copy Log for Help", 0x40040 " T20"
+}
+;web dashboard: writes the same help log to settings\dashboard\helplog.txt, the clipboard on this PC is left as it was
+nm_RemoteHelpLog(*){
+	SetTimer(nm_SaveHelpLogForDashboard, -50)
+	return 0
+}
+nm_SaveHelpLogForDashboard(){
+	local saved := ClipboardAll(), text := ""
+	try text := nm_BuildHelpLog()
+	A_Clipboard := saved
+	try {
+		DirCreate "settings\dashboard"
+		f := FileOpen("settings\dashboard\helplog.txt", "w", "UTF-8-RAW"), f.Write(text), f.Close()
+	}
+}
+nm_BuildHelpLog(){
 	global HiveSlot, HiveBees, ClaimMethod, ReconnectMethod, MoveMethod, MoveSpeedNum, NewWalk, PrivServer, KeyDelay, VersionID
 	local report, lines, tail := "", n, i, logText := ""
 	try nm_copyDebugLog(1)
@@ -11603,8 +11662,7 @@ nm_CopyHelpLog(*){
 		tail .= "`n" lines[i]
 	}
 	report .= "`n``````md`n# Last " Min(n, 120) " lines of debug_log.txt" tail "`n``````"
-	A_Clipboard := report
-	MsgBox "Copied the debug report, your hive settings and the end of the log to your clipboard.`n`nPaste it into the chat with Ctrl+V.", "Copy Log for Help", 0x40040 " T20"
+	return report
 }
 nm_copyDebugLog(param:="", *) {
 	static os_version := "", processorName := "", RAMAmount := 0

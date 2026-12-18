@@ -123,6 +123,7 @@ async function loadConfig() {
 	try { store.config = await (await api('/api/config')).json(); } catch (e) { /* keep old */ }
 	if (store.page === 'overview') renderOverviewSlow();
 	if (store.page === 'analytics') renderAnalytics();
+	if (store.page === 'planters') renderPlanters();
 }
 
 async function loadHistory() {
@@ -426,6 +427,17 @@ function barList(el, entries, fmt, { limit = 12, color = 'var(--line)' } = {}) {
 		<div class="bar-row"><span>${esc(k)}</span><div class="track"><div class="fill" style="width:${Math.max(1, v / max * 100)}%;background:${color}"></div></div><span class="num">${esc(fmt(v))}</span></div>`).join('')}</div>`;
 }
 
+const STAT_ICONS = {
+	honey: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/>',
+	trend: '<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>',
+	bolt: '<path d="M13 3L4 14h7l-1 7 9-11h-7z"/>',
+	clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'
+};
+// big number with a small breakdown under it
+function statCards(el, list) {
+	el.innerHTML = list.map((c) => `<div class="stat"><div class="stat-top"><span class="eyebrow">${esc(c.label)}</span><span class="stat-ico"><svg viewBox="0 0 24 24">${STAT_ICONS[c.icon]}</svg></span></div>
+		<div class="value">${esc(c.value)}</div><dl>${c.rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl></div>`).join('');
+}
 function tiles(el, list) {
 	el.innerHTML = list.map((t) => `<div class="tile"><div class="label">${esc(t.label)}</div><div class="value">${esc(t.value)}</div>${t.sub ? `<div class="sub">${esc(t.sub)}</div>` : ''}</div>`).join('');
 }
@@ -455,6 +467,8 @@ function renderLive() {
 	renderFeed(recent);
 	if (store.page === 'control') renderUpdate();
 	renderNow(st, recent);
+	renderGreeting(st);
+	renderStatusTable(st);
 	checkAlerts(st, recent);
 	document.title = `${st.text} · Natro Dashboard`;
 }
@@ -565,13 +579,30 @@ function renderOverviewSlow() {
 	const sessSec = sess.length * 60;
 	const recentReadings = honeyGains(now - 3 * 3600, now).readings;
 	const lastHoney = recentReadings.length ? { t: recentReadings[recentReadings.length - 1][0], h: recentReadings[recentReadings.length - 1][1] } : null;
-	tiles($('#ovTiles'), [
-		{ label: 'Current honey', value: lastHoney ? fmtNum(lastHoney.h) : '–', sub: lastHoney ? `read at ${fmtClock(lastHoney.t)}` : 'needs Windows OCR' },
-		{ label: 'Session honey', value: fmtNum(earned), sub: sess.length ? `since ${fmtDayClock(sess[0].t)}` : 'no session yet' },
-		{ label: 'Honey / hour', value: sessSec >= 600 ? fmtNum(earned * 3600 / sessSec) : '–', sub: 'this session' },
-		{ label: 'Last hour', value: fmtNum(honeyGains(now - 3600, now).gains.reduce((a, g) => a + g.d, 0)), sub: 'honey earned' },
-		{ label: 'Session time', value: fmtDur(sessSec), sub: `${new Set(store.samples.filter((s) => s.t >= from).map((s) => s.s)).size} session(s) in 24 h` },
-		{ label: 'Total runtime', value: fmtDur(+cfg.TotalRuntime || 0), sub: 'all time, from Natro' }
+	const lastHourHoney = honeyGains(now - 3600, now).gains.reduce((a, g) => a + g.d, 0);
+	const dayHoney = honeyGains(from, now).gains.reduce((a, g) => a + g.d, 0);
+	const daySess = sessionsIn(from, now);
+	const dayAct = activity(from, now).split;
+	const dayTotal = Object.values(dayAct).reduce((a, b) => a + b, 0);
+	const dayEv = countEvents(from, now).counts;
+	const lastS = store.samples[store.samples.length - 1];
+	statCards($('#ovTiles'), [
+		{ label: 'Honey', icon: 'honey', value: lastHoney ? fmtNum(lastHoney.h) : '–', rows: [
+			['Read at', lastHoney ? fmtClock(lastHoney.t) : 'needs Windows OCR'],
+			['Last hour', `+${fmtNum(lastHourHoney)}`],
+			['Backpack', lastS && lastS.bp !== null && now - lastS.t < 180 ? `${Math.round(lastS.bp)}%` : '–']] },
+		{ label: 'This session', icon: 'trend', value: fmtNum(earned), rows: [
+			['Per hour', sessSec >= 600 ? fmtNum(earned * 3600 / sessSec) : '–'],
+			['Running for', fmtDur(sessSec)],
+			['Started', sess.length ? fmtDayClock(sess[0].t) : 'not yet']] },
+		{ label: 'Last 24 hours', icon: 'bolt', value: fmtNum(dayHoney), rows: [
+			['Gathering', dayTotal ? fmtPct(dayAct.gather / dayTotal) : '–'],
+			['Planters harvested', String(dayEv['Planter harvests'] || 0)],
+			['Sessions', String(daySess.count)]] },
+		{ label: 'Runtime, 24 h', icon: 'clock', value: fmtDur(daySess.activeSec), rows: [
+			['All time', fmtDur(+cfg.TotalRuntime || 0)],
+			['Vicious Bees (24 h)', String(dayEv['Vicious Bees killed'] || 0)],
+			['Disconnects (24 h)', String(dayEv.Disconnects || 0)]] }
 	]);
 	const r24 = honeyGains(from, now).readings;
 	// zoom to the readings there are, up to 24 hours
@@ -833,6 +864,10 @@ function renderPage() {
 	else if (store.page === 'analytics') renderAnalytics();
 	else if (store.page === 'graphs') renderGraphs();
 	else if (store.page === 'log') renderLog();
+	else if (store.page === 'planters') renderPlanters();
+	else if (store.page === 'settings') loadSettings();
+	else if (store.page === 'presets') loadPresets();
+	else if (store.page === 'clips') loadClips();
 	renderLive();
 }
 
@@ -840,12 +875,380 @@ function route() {
 	const page = (location.hash || '#overview').slice(1);
 	store.page = $(`#page-${page}`) ? page : 'overview';
 	for (const p of $$('.page')) p.classList.toggle('on', p.id === `page-${store.page}`);
-	for (const a of $$('nav a')) a.classList.toggle('on', a.dataset.page === store.page);
+	for (const a of $$('nav a')) {
+		const on = a.dataset.page === store.page;
+		a.classList.toggle('on', on);
+		if (on) { $('#crumbGroup').textContent = a.dataset.group; $('#crumbPage').textContent = a.textContent.trim(); }
+	}
 	$('#side').classList.remove('open');
 	hideTip();
 	renderPage();
 	if (store.page === 'overview') { const f = $('#ovFeed'); f.scrollTop = f.scrollHeight; }
 }
+
+/* ---------- greeting, breadcrumbs, status table ---------- */
+function renderGreeting(st) {
+	const h = new Date().getHours();
+	const part = h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+	$('#greeting').innerHTML = `${part}, <span>beekeeper</span>`;
+}
+function badge(text, cls) { return `<span class="badge ${cls}">${esc(text)}</span>`; }
+function renderStatusTable(st) {
+	const live = store.live || {};
+	const up = st.cls !== 'offline';
+	const macro = { running: 'good', paused: 'warn', stopped: 'plain', offline: 'bad' }[st.cls] || 'plain';
+	const rows = [
+		['Macro', badge(st.text, macro)],
+		['Roblox', !up || live.roblox === undefined ? badge('Unknown', 'plain') : live.roblox ? badge('Open', 'good') : badge('Closed', 'bad')],
+		['Discord', !up || !live.discord ? badge('Unknown', 'plain') : live.discord === 'off' ? badge('Off', 'plain') : badge(live.discord === 'bot' ? 'Bot' : 'Webhook', 'good')],
+		['Slash commands', !up || live.slash === undefined ? badge('Unknown', 'plain') : live.slash ? badge('Online', 'good') : badge('Off', 'plain')],
+		['Dashboard', store.online ? badge(location.hostname === 'localhost' || location.hostname === '127.0.0.1' ? 'This PC' : 'Over the network', 'good') : badge('Offline', 'bad')],
+		['Version', updInfo && updInfo.installed ? `<code>${esc(String(updInfo.installed).slice(0, 7))}</code>${updInfo.latest && updInfo.latest.sha !== updInfo.installed ? ' <a href="#control" class="muted">update available</a>' : ''}` : '<span class="muted">–</span>']
+	];
+	$('#ovStatus').innerHTML = rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v}</td></tr>`).join('');
+}
+
+/* ---------- bot commands from the dashboard ---------- */
+// minimal Discord markdown: code blocks, inline code, bold, italics, -# small text; everything else stays plain text
+function discordMd(text) {
+	const parts = String(text).replace(/\u001b\[[\d;]*m/g, '').split(/```(?:\w*\n)?/);
+	return parts.map((p, i) => {
+		if (i % 2) return `<pre>${esc(p.replace(/\n$/, ''))}</pre>`;
+		return esc(p)
+			.replace(/`([^`\n]+)`/g, '<code>$1</code>')
+			.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+			.replace(/__([^_]+)__/g, '<u>$1</u>')
+			.replace(/(^|\n)-# ([^\n]*)/g, '$1<span class="muted">$2</span>')
+			.replace(/&lt;t:(\d+)(?::\w)?&gt;/g, (m, t) => esc(fmtDayClock(+t)))
+			.replace(/&lt;@&amp;?\d+&gt;/g, '@you');
+	}).join('');
+}
+function renderReplyItems(items) {
+	return items.map((it) => {
+		const color = it.color ? `#${(+it.color).toString(16).padStart(6, '0')}` : '';
+		const style = color ? ` style="border-left-color:${color}"` : '';
+		const url = it.file ? `/api/replyfile?name=${encodeURIComponent(it.file)}` : '';
+		if (it.type === 'image') return `<div class="reply"${style}><a href="${url}" target="_blank"><img src="${url}" alt="${esc(it.name || 'image')}"></a></div>`;
+		if (it.type === 'video') return `<div class="reply"${style}><video src="${url}" controls preload="metadata" playsinline></video><a class="muted" href="${url}" download="${esc(it.name || 'clip.mp4')}">Download</a></div>`;
+		if (it.type === 'file') return `<div class="reply"${style}><a href="${url}" download="${esc(it.name || 'file')}">${esc(it.name || 'file')}</a></div>`;
+		return `<div class="reply"${style}>${discordMd(it.text || '')}</div>`;
+	}).join('');
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// sends "?text" to Natro, waits for the answer and shows it in out; clips keep updating until the video is there
+async function runCmd(text, out, { onDone } = {}) {
+	text = String(text).trim().replace(/^[?!/.]/, '');
+	if (!text) return;
+	const box = typeof out === 'string' ? $(out) : out;
+	if (box) box.innerHTML = `<div class="reply wait">Running <code>?${esc(text)}</code>…</div>`;
+	let id;
+	try {
+		const res = await api('/api/command', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'cmd', text }) });
+		id = (await res.json()).id;
+	} catch (e) {
+		if (box) box.innerHTML = '<div class="reply err">Could not reach the macro. Is Natro open?</div>';
+		return;
+	}
+	const isClip = /^clip\b/i.test(text);
+	const t0 = Date.now();
+	let shown = 0;
+	while (Date.now() - t0 < (isClip ? 240000 : 60000)) {
+		await sleep(shown ? 3000 : 1000);
+		let data;
+		try { data = await (await api(`/api/reply?id=${id}`)).json(); } catch (e) { continue; }
+		if (data.pending) continue;
+		const items = data.items || [];
+		if (items.length !== shown) {
+			shown = items.length;
+			if (box) box.innerHTML = renderReplyItems(items);
+			if (onDone) onDone(items);
+		}
+		if (!isClip || items.some((it) => it.type === 'video' || (it.color === 16711731))) return items;
+	}
+	if (!shown && box) box.innerHTML = '<div class="reply err">No answer from Natro. Is the macro window open?</div>';
+}
+
+document.addEventListener('click', (e) => {
+	const b = e.target.closest('[data-cmd]');
+	if (!b || b.disabled) return;
+	if (b.dataset.confirm && !confirm(b.dataset.confirm)) return;
+	b.disabled = true;
+	setTimeout(() => { b.disabled = false; }, 1500);
+	const cmd = b.dataset.cmd;
+	runCmd(cmd, b.dataset.out || null, { onDone: (items) => { if (/^clip/.test(cmd) && items.some((it) => it.type === 'video')) loadClips(); if (/^planter/.test(cmd)) setTimeout(loadConfig, 1500); } });
+});
+
+/* commands page */
+const CMD_CHIPS = ['help', 'planters', 'timers', 'quests', 'report', 'preset list', 'get FieldName1', 'screenshot', 'log'];
+const cmdHistory = [];
+$('#cmdChips').innerHTML = CMD_CHIPS.map((c) => `<button type="button" class="chip" data-fill="${esc(c)}">?${esc(c)}</button>`).join('');
+$('#cmdChips').addEventListener('click', (e) => { const c = e.target.closest('[data-fill]'); if (c) { $('#cmdInput').value = c.dataset.fill; $('#cmdInput').focus(); } });
+$('#cmdForm').addEventListener('submit', (e) => {
+	e.preventDefault();
+	const text = $('#cmdInput').value.trim();
+	if (!text) return;
+	$('#cmdInput').value = '';
+	const hist = $('#cmdHistory');
+	if (!cmdHistory.length) hist.innerHTML = '';
+	cmdHistory.push(text);
+	const card = document.createElement('div');
+	card.className = 'hist';
+	card.innerHTML = `<div class="hist-head"><code>?${esc(text.replace(/^[?!/.]/, ''))}</code><span class="muted">${fmtClock(Date.now() / 1000)}</span></div><div class="reply-box"></div>`;
+	hist.prepend(card);
+	runCmd(text, card.querySelector('.reply-box'), { onDone: (items) => { if (/^clip/i.test(text) && items.some((it) => it.type === 'video')) loadClips(); } });
+});
+$('#cmdInput').addEventListener('keydown', (e) => {
+	if (e.key !== 'ArrowUp' || !cmdHistory.length) return;
+	e.preventDefault();
+	$('#cmdInput').value = cmdHistory[cmdHistory.length - 1];
+});
+
+/* ---------- planters page ---------- */
+function renderPlanters() {
+	const p = store.config.Planters || {}, now = store.now;
+	const cards = [];
+	for (let i = 1; i <= 3; i++) {
+		const name = p[`PlanterName${i}`];
+		const has = name && name !== 'None';
+		const harvest = +p[`PlanterHarvestTime${i}`] || 0, left = harvest - now;
+		const nectar = p[`PlanterNectar${i}`], est = +p[`PlanterEstPercent${i}`] || 0;
+		let time = '<span class="muted">empty</span>', pct = 0;
+		if (has) {
+			if (harvest > 2e9) time = '<span class="muted">manual</span>';
+			else if (left <= 0) { time = '<span class="ready">Ready</span>'; pct = 100; }
+			else { time = fmtDur(left); pct = est ? Math.min(100, est) : 0; }
+		}
+		cards.push(`<div class="card pcard">
+			<div class="card-head"><span class="eyebrow">Slot ${i}</span>${has ? `<span class="muted" title="${esc(fmtDayClock(harvest))}">${harvest < 2e9 ? `harvest ${esc(fmtDayClock(harvest))}` : ''}</span>` : ''}</div>
+			<div class="pname">${has ? esc(prettyPlanter(name)) : 'No planter'}</div>
+			<div class="meta">${has ? `${esc(p[`PlanterField${i}`] || '')}${nectar && nectar !== 'None' ? ` · ${esc(nectar)}` : ''}${est ? ` · est. ${Math.round(est)}%` : ''}` : 'Natro places one when it is its turn.'}</div>
+			<div class="ptime">${time}</div>
+			<div class="progress"><div style="width:${pct}%"></div></div>
+			<div class="btn-grid">
+				<button type="button" class="btn ok" data-cmd="planter harvest ${i}" data-out="#plReply" ${has ? '' : 'disabled'}>Harvest now</button>
+				<button type="button" class="btn" data-cmd="planter screenshot ${i}" data-out="#plReply" ${has ? '' : 'disabled'}>Screenshot</button>
+				<button type="button" class="btn" data-cmd="planter smoking ${i}" data-out="#plReply" ${has ? '' : 'disabled'}>Mark smoking</button>
+				<button type="button" class="btn danger" data-cmd="planter clear ${i}" data-out="#plReply" data-confirm="Clear slot ${i}? Natro forgets this planter." ${has ? '' : 'disabled'}>Clear slot</button>
+			</div>
+			<form class="row" data-slot="${i}"><input type="text" value="0:30:00" aria-label="Time h:m:s" ${has ? '' : 'disabled'}>
+				<button type="submit" class="btn" data-op="add" ${has ? '' : 'disabled'}>+ time</button><button type="submit" class="btn" data-op="sub" ${has ? '' : 'disabled'}>− time</button></form>
+		</div>`);
+	}
+	const keep = document.activeElement && document.activeElement.closest('#plCards');
+	if (!keep) $('#plCards').innerHTML = cards.join('');
+}
+$('#plCards').addEventListener('submit', (e) => {
+	e.preventDefault();
+	const f = e.target.closest('form[data-slot]');
+	const op = (e.submitter && e.submitter.dataset.op) || 'add';
+	const t = f.querySelector('input').value.trim();
+	if (!/^\d{1,2}(:\d{1,2}){0,2}$/.test(t)) { $('#plReply').innerHTML = '<div class="reply err">Use h:m:s, for example 0:30:00.</div>'; return; }
+	runCmd(`planter ${op} ${t} ${f.dataset.slot}`, '#plReply', { onDone: () => setTimeout(loadConfig, 1500) });
+});
+
+/* ---------- fields & settings ---------- */
+let settingsData = null, setSection = null;
+async function loadSettings() {
+	try { settingsData = await (await api('/api/settings')).json(); } catch (e) { return; }
+	renderSettings();
+}
+function settingInput(key, value) {
+	const meta = settingsData.settable[key];
+	if (!meta) return `<span class="ro">${esc(value)}</span>`;
+	if (meta.choices && meta.choices.length) {
+		const opts = meta.choices.map((c) => c === '<blank>' ? '' : c);
+		if (!opts.some((c) => c.toLowerCase() === String(value).toLowerCase())) opts.unshift(value);
+		return `<select data-key="${esc(key)}">${opts.map((c) => `<option value="${esc(c)}"${c.toLowerCase() === String(value).toLowerCase() ? ' selected' : ''}>${esc(c === '' ? '(none)' : c)}</option>`).join('')}</select>`;
+	}
+	return `<input type="text" data-key="${esc(key)}" value="${esc(value)}">`;
+}
+function renderSettings() {
+	if (!settingsData) return;
+	const v = settingsData.values || {};
+	const g = v.Gather || {};
+	const cols = [['FieldName', 'Field'], ['FieldPattern', 'Pattern'], ['FieldPatternSize', 'Size'], ['FieldUntilMins', 'Minutes'], ['FieldUntilPack', 'Until bag %'], ['FieldReturnType', 'Return'], ['FieldSprinklerLoc', 'Sprinkler']];
+	const slots = Object.keys(g).filter((k) => /^FieldName\d+$/.test(k)).map((k) => +k.slice(9)).sort((a, b) => a - b);
+	const focus = document.activeElement;
+	if (!(focus && focus.closest('#gfTable'))) {
+		$('#gfTable').innerHTML = `<tr><th>Slot</th>${cols.map(([, l]) => `<th>${esc(l)}</th>`).join('')}</tr>` + slots.map((n) =>
+			`<tr><td>${n}</td>${cols.map(([k]) => `<td>${g[k + n] !== undefined ? settingInput(k + n, g[k + n]) : '<span class="ro">–</span>'}</td>`).join('')}</tr>`).join('');
+	}
+	const sections = Object.keys(v);
+	if (!setSection || !sections.includes(setSection)) setSection = sections.includes('Gather') ? 'Gather' : sections[0];
+	const q = $('#setFilter').value.trim().toLowerCase();
+	$('#setTabs').innerHTML = sections.map((s) => `<button type="button" data-sec="${esc(s)}" class="${!q && s === setSection ? 'on' : ''}">${esc(s)}</button>`).join('');
+	if (focus && focus.closest('#setTable')) return;
+	const rows = [];
+	for (const s of q ? sections : [setSection]) for (const [k, val] of Object.entries(v[s] || {})) {
+		if (q && !k.toLowerCase().includes(q) && !String(val).toLowerCase().includes(q)) continue;
+		const can = !!settingsData.settable[k];
+		rows.push(`<tr><td>${q ? `<span class="muted">${esc(s)} · </span>` : ''}${esc(k)}</td><td>${settingInput(k, val)}</td><td>${can ? `<button type="button" class="ghost sm" data-save="${esc(k)}">Save</button>` : ''}</td></tr>`);
+		if (rows.length > 400) break;
+	}
+	$('#setTable').innerHTML = rows.join('') || '<tr><td colspan="3" class="muted">Nothing found.</td></tr>';
+}
+function saveSetting(key, value, msgEl) {
+	const v = String(value).trim() === '' ? '<blank>' : String(value).trim();
+	if (msgEl) msgEl.textContent = `Saving ${key}…`;
+	runCmd(`set ${key} ${v}`, null, { onDone: (items) => {
+		const t = items.map((i) => i.text || '').join(' ').replace(/[`*]/g, '');
+		if (msgEl) msgEl.textContent = t || 'Saved';
+		setTimeout(() => { loadSettings(); loadConfig(); }, 1200);
+	} });
+}
+$('#gfTable').addEventListener('change', (e) => {
+	const el = e.target.closest('[data-key]');
+	if (el) saveSetting(el.dataset.key, el.value, $('#gfMsg'));
+});
+$('#setTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-sec]'); if (b) { setSection = b.dataset.sec; $('#setFilter').value = ''; renderSettings(); } });
+$('#setFilter').addEventListener('input', renderSettings);
+$('#setTable').addEventListener('click', (e) => {
+	const b = e.target.closest('[data-save]');
+	if (!b) return;
+	const el = b.closest('tr').querySelector('[data-key]');
+	const msg = document.createElement('span');
+	msg.className = 'saved';
+	b.replaceWith(msg);
+	saveSetting(b.dataset.save, el.value, msg);
+});
+$('#setTable').addEventListener('keydown', (e) => {
+	if (e.key === 'Enter' && e.target.matches('input[data-key]')) { const b = e.target.closest('tr').querySelector('[data-save]'); if (b) b.click(); }
+});
+
+/* ---------- presets ---------- */
+async function loadPresets() {
+	let list = [];
+	try { list = (await (await api('/api/presets')).json()).presets || []; } catch (e) { /* offline */ }
+	$('#presetList').innerHTML = list.length ? list.map((p) => `<li><b>${esc(p.name)}</b><span class="muted">${esc(fmtDayClock(p.time))}</span>
+		<button type="button" class="btn" data-cmd="preset load ${esc(p.name)}" data-out="#presetReply" data-confirm="Load preset '${esc(p.name)}'? Natro restarts with these settings.">Load</button>
+		<button type="button" class="ghost" data-cmd="preset delete ${esc(p.name)}" data-out="#presetReply" data-confirm="Delete preset '${esc(p.name)}'?">Delete</button></li>`).join('')
+		: '<li class="muted">No presets yet.</li>';
+}
+$('#presetForm').addEventListener('submit', (e) => {
+	e.preventDefault();
+	const name = $('#presetName').value.trim();
+	if (!/^[\w -]{1,32}$/.test(name)) return;
+	runCmd(`preset save ${name}`, '#presetReply', { onDone: () => setTimeout(loadPresets, 800) });
+});
+$('#presetRefresh').addEventListener('click', loadPresets);
+$('#presetList').addEventListener('click', (e) => { if (e.target.closest('[data-cmd]')) setTimeout(loadPresets, 3000); });
+
+/* ---------- clips ---------- */
+async function loadClips() {
+	let list = [];
+	try { list = (await (await api('/api/clips')).json()).clips || []; } catch (e) { return; }
+	const box = $('#clipList');
+	const key = list.map((c) => c.name + c.time).join('|');
+	if (box.dataset.key === key) return;
+	box.dataset.key = key;
+	box.innerHTML = list.length ? list.map((c) => {
+		const url = `/api/clipfile?name=${encodeURIComponent(c.name)}`;
+		return `<div class="card clip"><video src="${url}" controls preload="metadata" playsinline></video>
+			<div class="card-head"><span>${esc(fmtDayClock(c.time))}</span><a class="muted" href="${url}" download="${esc(c.name)}">Download · ${(c.size / 1048576).toFixed(1)} MB</a></div></div>`;
+	}).join('') : '<div class="empty">No clips yet. Record one with the buttons above.</div>';
+}
+
+/* ---------- logs ---------- */
+$('#logTabs').addEventListener('click', (e) => {
+	const b = e.target.closest('[data-log]');
+	if (!b) return;
+	for (const x of $$('#logTabs button')) x.classList.toggle('on', x === b);
+	for (const p of $$('.log-pane')) p.hidden = p.dataset.pane !== b.dataset.log;
+	if (b.dataset.log === 'debug' && !$('#dbgText').dataset.loaded) loadDebugLog();
+});
+async function loadDebugLog() {
+	const pre = $('#dbgText');
+	pre.textContent = 'Loading…';
+	try {
+		pre.textContent = await (await api(`/api/debuglog?lines=${$('#dbgLines').value}`)).text() || 'The debug log is empty.';
+		pre.dataset.loaded = '1';
+		pre.scrollTop = pre.scrollHeight;
+	} catch (e) { pre.textContent = 'Could not read the debug log.'; }
+}
+$('#dbgLoad').addEventListener('click', loadDebugLog);
+
+// copy that also works over plain http on a phone, where navigator.clipboard is not available
+async function copyText(text, area) {
+	try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; } } catch (e) { /* fall back */ }
+	const ta = area || Object.assign(document.createElement('textarea'), { value: text });
+	if (!area) { ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.append(ta); }
+	ta.removeAttribute('readonly');
+	ta.focus(); ta.select(); ta.setSelectionRange(0, text.length);
+	let ok = false;
+	try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+	if (area) ta.setAttribute('readonly', ''); else ta.remove();
+	return ok;
+}
+function download(name, blob) {
+	const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: name });
+	document.body.append(a); a.click(); a.remove();
+	setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+$('#helpMake').addEventListener('click', async () => {
+	const btn = $('#helpMake'), msg = $('#helpMsg');
+	btn.disabled = true;
+	msg.textContent = 'Natro is putting the report together…';
+	try {
+		await api('/api/command', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'helplog' }) });
+		await sleep(2500);
+		for (let i = 0; i < 20; i++) {
+			const res = await fetch('/api/helplog', { cache: 'no-store', headers: { 'X-Natro': '1' } });
+			if (res.ok) {
+				$('#helpText').value = await res.text();
+				$('#helpCopy').disabled = $('#helpSave').disabled = false;
+				msg.textContent = 'Ready. Copy it and paste it in the help channel.';
+				return;
+			}
+			await sleep(1000);
+		}
+		msg.textContent = 'No report came back. Is the Natro window open?';
+	} catch (e) { msg.textContent = 'Could not reach the macro.'; }
+	finally { btn.disabled = false; }
+});
+$('#helpCopy').addEventListener('click', async () => {
+	const ok = await copyText($('#helpText').value, $('#helpText'));
+	$('#helpMsg').textContent = ok ? 'Copied.' : 'Select the text and copy it by hand.';
+});
+$('#helpSave').addEventListener('click', () => download('natro-help-log.txt', new Blob([$('#helpText').value], { type: 'text/plain' })));
+
+/* ---------- backup ---------- */
+$('#bkExport').addEventListener('click', async () => {
+	const btn = $('#bkExport'), msg = $('#bkExportMsg');
+	btn.disabled = true;
+	msg.textContent = 'Making the backup…';
+	const since = Math.floor(Date.now() / 1000) - 5;
+	try {
+		await api('/api/command', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'exportsettings' }) });
+		await sleep(3000);
+		for (let i = 0; i < 40; i++) {
+			const info = await (await api('/api/settings-backup?info=1')).json();
+			if (info.ready && info.time >= since) {
+				msg.innerHTML = `Ready (${(info.size / 1024).toFixed(0)} KB). <a href="/api/settings-backup" download>Download again</a>`;
+				location.href = '/api/settings-backup';
+				return;
+			}
+			await sleep(1500);
+		}
+		msg.textContent = 'No backup came back. Is the Natro window open?';
+	} catch (e) { msg.textContent = 'Could not reach the macro.'; }
+	finally { btn.disabled = false; }
+});
+$('#bkFile').addEventListener('change', () => { $('#bkImport').disabled = !$('#bkFile').files.length; });
+$('#bkImport').addEventListener('click', async () => {
+	const file = $('#bkFile').files[0], msg = $('#bkImportMsg');
+	if (!file) return;
+	if (file.size > 20 * 1048576) { msg.textContent = 'That file is too big (20 MB at most).'; return; }
+	if (macroStatus().cls === 'running' || macroStatus().cls === 'paused') { msg.textContent = 'Stop the macro first.'; return; }
+	if (!confirm(`Load the settings from ${file.name}? Natro restarts with them. Your current settings are kept in settings_before_import.`)) return;
+	$('#bkImport').disabled = true;
+	msg.textContent = 'Uploading…';
+	try {
+		const res = await fetch('/api/import-settings', { method: 'POST', headers: { 'X-Natro': '1', 'Content-Type': 'application/zip' }, body: file });
+		const data = await res.json().catch(() => ({}));
+		msg.textContent = res.ok ? 'Uploaded. Natro loads the settings and restarts; watch the activity log.' : `Not loaded: ${data.error || res.status}`;
+	} catch (e) { msg.textContent = 'Could not reach the macro.'; }
+	finally { $('#bkImport').disabled = false; }
+});
 
 /* ---------- wiring ---------- */
 document.addEventListener('click', (e) => {
@@ -879,7 +1282,14 @@ $('#themeBtn').addEventListener('click', () => {
 	try { localStorage.setItem('natro-theme', next); } catch (e) { /* private mode */ }
 	renderPage();
 });
-$('#menuBtn').addEventListener('click', () => $('#side').classList.toggle('open'));
+// on a wide screen the button folds the menu away (remembered), on a phone it slides the menu in
+$('#menuBtn').addEventListener('click', () => {
+	if (matchMedia('(max-width: 860px)').matches) { $('#side').classList.toggle('open'); return; }
+	const closed = document.documentElement.classList.toggle('side-closed');
+	try { localStorage.setItem('natro-side', closed ? 'closed' : 'open'); } catch (e) { /* private mode */ }
+	setTimeout(renderPage, 250);
+});
+$('#scrim').addEventListener('click', () => $('#side').classList.remove('open'));
 let resizeTimer;
 addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(renderPage, 200); });
 addEventListener('hashchange', route);

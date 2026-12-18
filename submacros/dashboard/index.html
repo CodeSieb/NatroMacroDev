@@ -6,51 +6,79 @@
 <title>Natro Dashboard</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
-<script>try { const t = localStorage.getItem('natro-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<script>try { const t = localStorage.getItem('natro-theme'); if (t) document.documentElement.dataset.theme = t; if (localStorage.getItem('natro-side') === 'closed') document.documentElement.classList.add('side-closed'); } catch (e) {}</script>
 </head>
 <body>
 <div class="app">
 	<aside class="side" id="side">
 		<div class="brand">
-			<img src="icon.svg" alt="" width="28" height="28">
+			<img src="icon.svg" alt="" width="30" height="30">
 			<div><strong>Natro</strong><span>Hive dashboard</span></div>
 		</div>
 		<nav>
-			<a href="#overview" data-page="overview"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z"/></svg>Overview</a>
-			<a href="#analytics" data-page="analytics"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Analytics</a>
-			<a href="#graphs" data-page="graphs"><svg viewBox="0 0 24 24"><path d="M3 17l5-6 4 4 8-9M3 21h18"/></svg>Hourly graphs</a>
-			<a href="#reports" data-page="reports"><svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM9 13h6M9 17h6M9 9h2"/></svg>Hourly reports</a>
-			<a href="#control" data-page="control"><svg viewBox="0 0 24 24"><path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0"/></svg>Remote control<i class="navdot" id="updDot" hidden title="Update available"></i></a>
-			<a href="#log" data-page="log"><svg viewBox="0 0 24 24"><path d="M5 5h14M5 10h14M5 15h9M5 20h6"/></svg>Activity log</a>
+			<div class="nav-label">Dashboard</div>
+			<a href="#overview" data-page="overview" data-group="Dashboard"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z"/></svg>Overview</a>
+			<a href="#analytics" data-page="analytics" data-group="Dashboard"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Analytics</a>
+			<a href="#graphs" data-page="graphs" data-group="Dashboard"><svg viewBox="0 0 24 24"><path d="M3 17l5-6 4 4 8-9M3 21h18"/></svg>Hourly graphs</a>
+			<a href="#reports" data-page="reports" data-group="Dashboard"><svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM9 13h6M9 17h6M9 9h2"/></svg>Hourly reports</a>
+			<div class="nav-label">Macro</div>
+			<a href="#control" data-page="control" data-group="Macro"><svg viewBox="0 0 24 24"><path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0"/></svg>Remote control<i class="navdot" id="updDot" hidden title="Update available"></i></a>
+			<a href="#planters" data-page="planters" data-group="Macro"><svg viewBox="0 0 24 24"><path d="M12 20v-8M12 12c0-4 3-6 7-6 0 4-3 6-7 6zM12 14c0-3-2-5-6-5 0 3 2 5 6 5zM6 20h12"/></svg>Planters</a>
+			<a href="#settings" data-page="settings" data-group="Macro"><svg viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4"/></svg>Fields &amp; settings</a>
+			<a href="#presets" data-page="presets" data-group="Macro"><svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5M3 17l9 5 9-5"/></svg>Presets</a>
+			<div class="nav-label">Tools</div>
+			<a href="#commands" data-page="commands" data-group="Tools"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM7 9l3 3-3 3M12 15h5"/></svg>Commands</a>
+			<a href="#clips" data-page="clips" data-group="Tools"><svg viewBox="0 0 24 24"><path d="M3 6h12v12H3zM15 10l6-3v10l-6-3"/></svg>Clips</a>
+			<a href="#log" data-page="log" data-group="Tools"><svg viewBox="0 0 24 24"><path d="M5 5h14M5 10h14M5 15h9M5 20h6"/></svg>Logs</a>
+			<a href="#backup" data-page="backup" data-group="Tools"><svg viewBox="0 0 24 24"><path d="M3 4h18v4H3zM5 8v12h14V8M10 12h4"/></svg>Backup</a>
 		</nav>
 		<div class="side-foot">
-			<button class="ghost" id="themeBtn" type="button">Toggle theme</button>
 			<small>Runs on this PC next to Natro Macro.</small>
 		</div>
 	</aside>
+	<div class="scrim" id="scrim"></div>
 
 	<main>
 		<header class="top">
-			<button class="ghost menu" id="menuBtn" type="button" aria-label="Menu">☰</button>
-			<div class="state" id="statePill"><span class="dot"></span><span id="stateText">Connecting…</span></div>
-			<div class="activity" id="activity">Waiting for the macro…</div>
-			<div class="quick">
-				<button type="button" data-action="start" class="btn ok">Start</button>
-				<button type="button" data-action="pause" class="btn">Pause</button>
-				<button type="button" data-action="stop" class="btn danger">Stop</button>
+			<button class="icon-btn" id="menuBtn" type="button" aria-label="Show or hide the menu" title="Show or hide the menu"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM9 4v16"/></svg></button>
+			<div class="crumbs" id="crumbs"><span>Natro</span><span class="sep">/</span><span id="crumbGroup">Dashboard</span><span class="sep">/</span><b id="crumbPage">Overview</b></div>
+			<div class="top-right">
+				<div class="state" id="statePill"><span class="dot"></span><span id="stateText">Connecting…</span></div>
+				<div class="quick">
+					<button type="button" data-action="start" class="btn ok">Start</button>
+					<button type="button" data-action="pause" class="btn">Pause</button>
+					<button type="button" data-action="stop" class="btn danger">Stop</button>
+				</div>
+				<button class="icon-btn" id="themeBtn" type="button" aria-label="Light or dark theme" title="Light or dark theme"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg></button>
 			</div>
 		</header>
 
+		<div class="content">
 		<!-- OVERVIEW -->
 		<section class="page" id="page-overview">
-			<h1>Overview</h1>
-			<div class="tiles" id="ovTiles"></div>
-			<div class="card now">
-				<div class="now-main"><span class="muted">Right now</span><div id="ovNow">–</div>
-					<div class="honeyshot" id="ovHoneyShot" hidden><img id="ovHoneyImg" alt="Honey and backpack bar from Roblox"></div></div>
-				<div class="now-side">
-					<div><span class="muted">Backpack</span><div class="meter"><div id="ovBackpack"></div></div><span id="ovBackpackTxt" class="small">–</span></div>
-					<div><span class="muted">Active buffs</span><div class="chips" id="ovBuffs"></div></div>
+			<div class="hello">
+				<div>
+					<h1 id="greeting">Hello</h1>
+					<p class="activity" id="activity">Waiting for the macro…</p>
+				</div>
+				<div class="hello-actions">
+					<a class="btn" href="#commands">Run a command</a>
+					<a class="btn" href="#control">Remote control</a>
+				</div>
+			</div>
+			<div class="stats" id="ovTiles"></div>
+			<div class="grid side-split">
+				<div class="card now">
+					<div class="now-main"><span class="eyebrow">Right now</span><div id="ovNow">–</div>
+						<div class="honeyshot" id="ovHoneyShot" hidden><img id="ovHoneyImg" alt="Honey and backpack bar from Roblox"></div></div>
+					<div class="now-side">
+						<div><span class="muted">Backpack</span><div class="meter"><div id="ovBackpack"></div></div><span id="ovBackpackTxt" class="small">–</span></div>
+						<div><span class="muted">Active buffs</span><div class="chips" id="ovBuffs"></div></div>
+					</div>
+				</div>
+				<div class="card">
+					<div class="card-head"><h2>Status</h2></div>
+					<table class="table status-table" id="ovStatus"></table>
 				</div>
 			</div>
 			<div class="grid two">
@@ -65,7 +93,7 @@
 			</div>
 			<div class="grid three">
 				<div class="card">
-					<div class="card-head"><h2>Planters</h2></div>
+					<div class="card-head"><h2>Planters</h2><a href="#planters" class="muted">Manage</a></div>
 					<div id="ovPlanters"></div>
 				</div>
 				<div class="card">
@@ -73,25 +101,29 @@
 					<div id="ovNectars"></div>
 				</div>
 				<div class="card">
-					<div class="card-head"><h2>Gather fields</h2></div>
+					<div class="card-head"><h2>Gather fields</h2><a href="#settings" class="muted">Change</a></div>
 					<ol class="fields" id="ovFields"></ol>
 				</div>
 			</div>
 			<div class="card">
-				<div class="card-head"><h2>Quests</h2><span class="muted">from the last quest log reading</span></div>
+				<div class="card-head"><h2>Quests</h2><span><span class="muted">from the last quest log reading</span> <button type="button" class="ghost sm" data-cmd="quests" data-out="#ovQuestReply">Read now</button></span></div>
 				<div class="quests" id="ovQuests"></div>
+				<div class="reply-box" id="ovQuestReply"></div>
 			</div>
 		</section>
 
 		<!-- ANALYTICS -->
 		<section class="page" id="page-analytics">
 			<div class="page-head">
-				<h1>Analytics</h1>
-				<div class="seg" id="anRange" role="group" aria-label="Time range">
-					<button type="button" data-range="1">24 h</button>
-					<button type="button" data-range="3">3 days</button>
-					<button type="button" data-range="7" class="on">7 days</button>
-					<button type="button" data-range="14">14 days</button>
+				<div class="ph-icon"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></div>
+				<div class="ph-text"><h1>Analytics</h1><p>Honey, time and planters over the last days.</p></div>
+				<div class="ph-actions">
+					<div class="seg" id="anRange" role="group" aria-label="Time range">
+						<button type="button" data-range="1">24 h</button>
+						<button type="button" data-range="3">3 days</button>
+						<button type="button" data-range="7" class="on">7 days</button>
+						<button type="button" data-range="14">14 days</button>
+					</div>
 				</div>
 			</div>
 			<div class="tiles" id="anTiles"></div>
@@ -142,13 +174,16 @@
 		<!-- GRAPHS -->
 		<section class="page" id="page-graphs">
 			<div class="page-head">
-				<h1>Hourly graphs</h1>
-				<div class="seg" id="grRange" role="group" aria-label="Time range">
-					<button type="button" data-hours="1">1 h</button>
-					<button type="button" data-hours="6">6 h</button>
-					<button type="button" data-hours="12" class="on">12 h</button>
-					<button type="button" data-hours="24">24 h</button>
-					<button type="button" data-hours="48">48 h</button>
+				<div class="ph-icon"><svg viewBox="0 0 24 24"><path d="M3 17l5-6 4 4 8-9M3 21h18"/></svg></div>
+				<div class="ph-text"><h1>Hourly graphs</h1><p>Honey, backpack and buffs minute by minute.</p></div>
+				<div class="ph-actions">
+					<div class="seg" id="grRange" role="group" aria-label="Time range">
+						<button type="button" data-hours="1">1 h</button>
+						<button type="button" data-hours="6">6 h</button>
+						<button type="button" data-hours="12" class="on">12 h</button>
+						<button type="button" data-hours="24">24 h</button>
+						<button type="button" data-hours="48">48 h</button>
+					</div>
 				</div>
 			</div>
 			<div class="card">
@@ -174,9 +209,11 @@
 		<!-- REPORTS -->
 		<section class="page" id="page-reports">
 			<div class="page-head">
-				<h1>Hourly reports</h1>
-				<span class="muted">The same report Natro sends to Discord every hour, kept for 2 days.</span>
+				<div class="ph-icon"><svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM9 13h6M9 17h6M9 9h2"/></svg></div>
+				<div class="ph-text"><h1>Hourly reports</h1><p>The same report Natro sends to Discord every hour, kept for 2 days.</p></div>
+				<div class="ph-actions"><button type="button" class="btn" data-cmd="report" data-out="#repReply">Make a report now</button></div>
 			</div>
+			<div class="reply-box" id="repReply"></div>
 			<div class="reports">
 				<div class="card report-list"><ul id="repList"></ul></div>
 				<div class="card report-view">
@@ -188,7 +225,10 @@
 
 		<!-- CONTROL -->
 		<section class="page" id="page-control">
-			<h1>Remote control</h1>
+			<div class="page-head">
+				<div class="ph-icon"><svg viewBox="0 0 24 24"><path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0"/></svg></div>
+				<div class="ph-text"><h1>Remote control</h1><p>Start and stop the macro, handle Roblox and keep Natro up to date.</p></div>
+			</div>
 			<div class="grid two">
 				<div class="card">
 					<div class="card-head"><h2>Macro</h2></div>
@@ -202,6 +242,21 @@
 					<div id="ctlMsg" class="msg" role="status"></div>
 				</div>
 				<div class="card">
+					<div class="card-head"><h2>Roblox</h2></div>
+					<div class="btn-grid">
+						<button type="button" class="btn" data-cmd="close Roblox" data-out="#ctlReply" data-confirm="Close Roblox?">Close Roblox</button>
+						<button type="button" class="btn" data-cmd="reset" data-out="#ctlReply" data-confirm="Reset your character? Pause or stop the macro first.">Reset character</button>
+						<button type="button" class="btn" data-cmd="shiftlock on" data-out="#ctlReply">Shift lock on</button>
+						<button type="button" class="btn" data-cmd="shiftlock off" data-out="#ctlReply">Shift lock off</button>
+						<button type="button" class="btn" data-cmd="keep" data-out="#ctlReply">Keep amulet</button>
+						<button type="button" class="btn" data-cmd="replace" data-out="#ctlReply">Replace amulet</button>
+						<button type="button" class="btn" data-cmd="timers" data-out="#ctlReply">Show timers</button>
+						<button type="button" class="btn" data-cmd="report" data-out="#ctlReply">Hourly report now</button>
+					</div>
+					<p class="muted small">Keep and Replace answer Natro's amulet question. Replies show up below.</p>
+					<div class="reply-box" id="ctlReply"></div>
+				</div>
+				<div class="card">
 					<div class="card-head"><h2>Update macro</h2><button type="button" class="ghost" id="updCheck">Check again</button></div>
 					<table class="table upd">
 						<tr><td>Installed</td><td id="updInstalled">–</td></tr>
@@ -209,6 +264,10 @@
 					</table>
 					<div class="upd-row"><span id="updState" class="muted">Checking…</span><button type="button" class="btn ok" id="updBtn" disabled>Update now</button></div>
 					<p class="muted small">Downloads the newest version of your build from GitHub and keeps all your settings, patterns and paths. Natro closes, updates and starts again; this page reconnects by itself.</p>
+				</div>
+				<div class="card">
+					<div class="card-head"><h2>Screenshot</h2><button type="button" data-action="screenshot" class="btn">Take screenshot</button></div>
+					<div class="shot" id="shot"><span class="muted">No screenshot yet.</span></div>
 				</div>
 				<div class="card">
 					<div class="card-head"><h2>Desktop alerts</h2></div>
@@ -223,23 +282,158 @@
 					</div>
 					<p class="muted small" id="alertNote">Works in the browser on this PC. Keep the tab open, it can be in the background.</p>
 				</div>
+			</div>
+		</section>
+
+		<!-- PLANTERS -->
+		<section class="page" id="page-planters">
+			<div class="page-head">
+				<div class="ph-icon"><svg viewBox="0 0 24 24"><path d="M12 20v-8M12 12c0-4 3-6 7-6 0 4-3 6-7 6zM12 14c0-3-2-5-6-5 0 3 2 5 6 5zM6 20h12"/></svg></div>
+				<div class="ph-text"><h1>Planters</h1><p>Harvest, change timers or clear a slot, like the planter commands in Discord.</p></div>
+				<div class="ph-actions"><button type="button" class="btn" data-cmd="planters" data-out="#plReply">Planter overview</button></div>
+			</div>
+			<div class="planter-cards" id="plCards"></div>
+			<div class="reply-box" id="plReply"></div>
+		</section>
+
+		<!-- FIELDS & SETTINGS -->
+		<section class="page" id="page-settings">
+			<div class="page-head">
+				<div class="ph-icon"><svg viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4"/></svg></div>
+				<div class="ph-text"><h1>Fields &amp; settings</h1><p>Changes apply right away, also while the macro runs. Tokens and webhooks are never shown here.</p></div>
+			</div>
+			<div class="card">
+				<div class="card-head"><h2>Gather fields</h2><span class="muted" id="gfMsg"></span></div>
+				<div class="table-wrap"><table class="table gather" id="gfTable"></table></div>
+			</div>
+			<div class="card">
+				<div class="card-head"><h2>All settings</h2><input type="search" id="setFilter" placeholder="Search settings"></div>
+				<div class="seg wrap" id="setTabs" role="group" aria-label="Section"></div>
+				<div class="table-wrap"><table class="table settings" id="setTable"></table></div>
+				<p class="muted small">Settings without a box can only be changed in Natro itself.</p>
+			</div>
+		</section>
+
+		<!-- PRESETS -->
+		<section class="page" id="page-presets">
+			<div class="page-head">
+				<div class="ph-icon"><svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5M3 17l9 5 9-5"/></svg></div>
+				<div class="ph-text"><h1>Presets</h1><p>Save your whole setup under a name and switch back to it later. Loading restarts Natro.</p></div>
+			</div>
+			<div class="grid two">
 				<div class="card">
-					<div class="card-head"><h2>Screenshot</h2><button type="button" data-action="screenshot" class="btn">Take screenshot</button></div>
-					<div class="shot" id="shot"><span class="muted">No screenshot yet.</span></div>
+					<div class="card-head"><h2>Save current settings</h2></div>
+					<form class="row" id="presetForm">
+						<input type="text" id="presetName" maxlength="32" placeholder="Name, e.g. blue fields" pattern="[A-Za-z0-9_ \-]{1,32}" required>
+						<button type="submit" class="btn ok">Save</button>
+					</form>
+					<p class="muted small">Up to 32 letters, numbers, spaces, - or _. A preset with the same name is replaced.</p>
+				</div>
+				<div class="card">
+					<div class="card-head"><h2>Saved presets</h2><button type="button" class="ghost sm" id="presetRefresh">Refresh</button></div>
+					<ul class="list" id="presetList"></ul>
+				</div>
+			</div>
+			<div class="reply-box" id="presetReply"></div>
+		</section>
+
+		<!-- COMMANDS -->
+		<section class="page" id="page-commands">
+			<div class="page-head">
+				<div class="ph-icon"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM7 9l3 3-3 3M12 15h5"/></svg></div>
+				<div class="ph-text"><h1>Commands</h1><p>Run any Natro bot command without Discord. The answer appears here instead of in your channel.</p></div>
+			</div>
+			<div class="card">
+				<form class="row" id="cmdForm">
+					<span class="prefix">?</span>
+					<input type="text" id="cmdInput" maxlength="500" autocomplete="off" placeholder="e.g. help, planters, get FieldName1, preset list" list="cmdSuggest">
+					<button type="submit" class="btn ok">Run</button>
+				</form>
+				<datalist id="cmdSuggest">
+					<option value="help"><option value="help set"><option value="planters"><option value="timers"><option value="quests"><option value="report">
+					<option value="preset list"><option value="get FieldName1"><option value="set FieldName1 "><option value="clip 30"><option value="screenshot">
+					<option value="shiftlock on"><option value="shiftlock off"><option value="keep"><option value="replace"><option value="rejoin"><option value="close Roblox">
+				</datalist>
+				<div class="chips cmd-chips" id="cmdChips"></div>
+			</div>
+			<div class="history" id="cmdHistory"><div class="empty">Commands you run show up here with their answer.</div></div>
+		</section>
+
+		<!-- CLIPS -->
+		<section class="page" id="page-clips">
+			<div class="page-head">
+				<div class="ph-icon"><svg viewBox="0 0 24 24"><path d="M3 6h12v12H3zM15 10l6-3v10l-6-3"/></svg></div>
+				<div class="ph-text"><h1>Clips</h1><p>Record a short video of Roblox and watch it here.</p></div>
+				<div class="ph-actions">
+					<button type="button" class="btn" data-cmd="clip 15" data-out="#clipReply">Record 15 s</button>
+					<button type="button" class="btn ok" data-cmd="clip 30" data-out="#clipReply">Record 30 s</button>
+					<button type="button" class="btn" data-cmd="clip 60" data-out="#clipReply">Record 60 s</button>
+				</div>
+			</div>
+			<div class="reply-box" id="clipReply"></div>
+			<div class="clips" id="clipList"></div>
+		</section>
+
+		<!-- LOGS -->
+		<section class="page" id="page-log">
+			<div class="page-head">
+				<div class="ph-icon"><svg viewBox="0 0 24 24"><path d="M5 5h14M5 10h14M5 15h9M5 20h6"/></svg></div>
+				<div class="ph-text"><h1>Logs</h1><p>What the macro did, the debug log, and a report to paste when you ask for help.</p></div>
+				<div class="ph-actions"><div class="seg" id="logTabs" role="group" aria-label="Log">
+					<button type="button" data-log="activity" class="on">Activity</button>
+					<button type="button" data-log="debug">Debug log</button>
+					<button type="button" data-log="help">Copy log for help</button>
+				</div></div>
+			</div>
+			<div class="log-pane" data-pane="activity">
+				<div class="card">
+					<div class="card-head"><h2>Activity</h2><input type="search" id="logFilter" placeholder="Filter, e.g. Planter or Vicious"></div>
+					<div class="table-wrap"><table class="table log" id="logTable"></table></div>
+				</div>
+			</div>
+			<div class="log-pane" data-pane="debug" hidden>
+				<div class="card">
+					<div class="card-head"><h2>debug_log.txt</h2><span class="row tight">
+						<select id="dbgLines"><option value="200">Last 200 lines</option><option value="500" selected>Last 500 lines</option><option value="2000">Last 2000 lines</option></select>
+						<button type="button" class="btn" id="dbgLoad">Load</button></span></div>
+					<pre class="logtext" id="dbgText">Press Load to read the debug log.</pre>
+				</div>
+			</div>
+			<div class="log-pane" data-pane="help" hidden>
+				<div class="card">
+					<div class="card-head"><h2>Copy log for help</h2><button type="button" class="btn ok" id="helpMake">Make the report</button></div>
+					<p class="muted small">Same text as Misc &gt; Copy Log for Help in Natro: debug info, your hive settings and the end of the debug log. Paste it in the help channel.</p>
+					<textarea id="helpText" class="logtext" readonly placeholder="Press Make the report."></textarea>
+					<div class="row">
+						<button type="button" class="btn" id="helpCopy" disabled>Copy</button>
+						<button type="button" class="btn" id="helpSave" disabled>Download as .txt</button>
+						<span class="muted small" id="helpMsg" role="status"></span>
+					</div>
 				</div>
 			</div>
 		</section>
 
-		<!-- LOG -->
-		<section class="page" id="page-log">
+		<!-- BACKUP -->
+		<section class="page" id="page-backup">
 			<div class="page-head">
-				<h1>Activity log</h1>
-				<input type="search" id="logFilter" placeholder="Filter, e.g. Planter or Vicious">
+				<div class="ph-icon"><svg viewBox="0 0 24 24"><path d="M3 4h18v4H3zM5 8v12h14V8M10 12h4"/></svg></div>
+				<div class="ph-text"><h1>Backup</h1><p>Copy your settings to another PC or keep a backup, like Misc &gt; Copy Settings in Natro.</p></div>
 			</div>
-			<div class="card">
-				<table class="table log" id="logTable"></table>
+			<div class="grid two">
+				<div class="card">
+					<div class="card-head"><h2>Download a backup</h2></div>
+					<p class="muted small">A zip with all your settings and your own patterns. Logs are left out.</p>
+					<div class="row"><button type="button" class="btn ok" id="bkExport">Make backup</button><span class="muted small" id="bkExportMsg" role="status"></span></div>
+				</div>
+				<div class="card">
+					<div class="card-head"><h2>Load a backup</h2></div>
+					<p class="muted small">Pick a zip made here or with Natro's Copy Settings. Stop the macro first. Your current settings are kept in the settings_before_import folder and Natro restarts.</p>
+					<div class="row"><input type="file" id="bkFile" accept=".zip,application/zip"><button type="button" class="btn" id="bkImport" disabled>Load</button></div>
+					<span class="muted small" id="bkImportMsg" role="status"></span>
+				</div>
 			</div>
 		</section>
+		</div>
 	</main>
 </div>
 <div class="tip" id="tip" hidden></div>
