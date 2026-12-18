@@ -44,13 +44,20 @@
 		<section class="page" id="page-overview">
 			<h1>Overview</h1>
 			<div class="tiles" id="ovTiles"></div>
+			<div class="card now">
+				<div class="now-main"><span class="muted">Right now</span><div id="ovNow">–</div></div>
+				<div class="now-side">
+					<div><span class="muted">Backpack</span><div class="meter"><div id="ovBackpack"></div></div><span id="ovBackpackTxt" class="small">–</span></div>
+					<div><span class="muted">Active buffs</span><div class="chips" id="ovBuffs"></div></div>
+				</div>
+			</div>
 			<div class="grid two">
 				<div class="card">
-					<div class="card-head"><h2>Honey, last 24 hours</h2><span class="muted" id="ovHoneyNote"></span></div>
+					<div class="card-head"><h2 id="ovHoneyTitle">Honey</h2><span class="muted" id="ovHoneyNote"></span></div>
 					<div class="chart" id="ovHoneyChart"></div>
 				</div>
 				<div class="card">
-					<div class="card-head"><h2>Recent activity</h2><a href="#log" class="muted">Full log</a></div>
+					<div class="card-head"><h2>Recent activity</h2><span><button type="button" class="linkbtn" id="feedJump" hidden>Jump to newest ↓</button> <a href="#log" class="muted">Full log</a></span></div>
 					<ul class="feed" id="ovFeed"></ul>
 				</div>
 			</div>
@@ -82,6 +89,10 @@
 				</div>
 			</div>
 			<div class="tiles" id="anTiles"></div>
+			<div class="card">
+				<div class="card-head"><h2>Honey per day</h2><span class="muted">from the honey readings</span></div>
+				<div class="chart short" id="anDaily"></div>
+			</div>
 			<div class="card">
 				<div class="card-head"><h2>Where the time went</h2><span class="muted">from the status log</span></div>
 				<div id="anSplit"></div>
@@ -115,6 +126,10 @@
 					<div class="card-head"><h2>Natro stats</h2><span class="muted">from the Status tab</span></div>
 					<table class="table" id="anStats"></table>
 				</div>
+			</div>
+			<div class="card">
+				<div class="card-head"><h2>Sessions</h2><span class="muted">each time the macro was started</span></div>
+				<table class="table" id="anSessions"></table>
 			</div>
 		</section>
 
@@ -164,6 +179,19 @@
 					</div>
 					<p class="muted small">Buttons do the same as the Start, Pause and Stop buttons in Natro. Rejoin closes Roblox and reconnects.</p>
 					<div id="ctlMsg" class="msg" role="status"></div>
+				</div>
+				<div class="card">
+					<div class="card-head"><h2>Desktop alerts</h2></div>
+					<label class="check"><input type="checkbox" id="alertsOn"> Show a Windows notification while this page is open</label>
+					<div class="alert-kinds" id="alertKinds">
+						<label class="check"><input type="checkbox" data-alert="disconnect" checked> Disconnected</label>
+						<label class="check"><input type="checkbox" data-alert="death" checked> Bear died</label>
+						<label class="check"><input type="checkbox" data-alert="error" checked> Errors</label>
+						<label class="check"><input type="checkbox" data-alert="stopped" checked> Macro stopped or Natro closed</label>
+						<label class="check"><input type="checkbox" data-alert="vicious"> Vicious Bee and bosses</label>
+						<label class="check"><input type="checkbox" data-alert="planter"> Planter harvested</label>
+					</div>
+					<p class="muted small" id="alertNote">Works in the browser on this PC. Keep the tab open, it can be in the background.</p>
 				</div>
 				<div class="card">
 					<div class="card-head"><h2>Screenshot</h2><button type="button" data-action="screenshot" class="btn">Take screenshot</button></div>

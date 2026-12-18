@@ -369,7 +369,7 @@ function lineChart(el, points, { color = 'var(--line)', area = true, yFmt = fmtN
 
 // vertical bars per time bucket, rounded data end, 2px gap
 function barChart(el, buckets, size, { color = 'var(--honey)', yFmt = fmtNum, tipFn } = {}) {
-	if (!buckets.some((b) => b.v > 0)) return empty(el, 'No honey recorded in this range yet.');
+	if (!buckets.length || !buckets.some((b) => b.v > 0)) return empty(el, 'No honey recorded in this range yet.');
 	const from = buckets[0].t, to = buckets[buckets.length - 1].t + size;
 	const f = frame(el, 0, Math.max(...buckets.map((b) => b.v)), from, to, yFmt);
 	const bw = Math.max(2, f.x(from + size) - f.x(from) - 2);
@@ -452,9 +452,100 @@ function renderLive() {
 		const a = b.dataset.action;
 		b.disabled = !ok || (a === 'start' && st.cls !== 'stopped') || (a === 'pause' && st.cls === 'stopped');
 	}
-	const feed = $('#ovFeed');
-	if (feed) feed.innerHTML = recent.length ? [...recent].reverse().slice(0, 25).map((r) => `<li><time>${fmtClock(r.time)}</time><span><b>${esc(r.state)}</b> ${esc(r.objective)}</span></li>`).join('') : '<li class="empty">No activity yet.</li>';
+	renderFeed(recent);
+	renderNow(st, recent);
+	checkAlerts(st, recent);
 	document.title = `${st.text} · Natro Dashboard`;
+}
+
+// recent activity: oldest at the top, newest at the bottom, follows new lines unless you scrolled up
+let feedKey = '';
+function renderFeed(recent) {
+	const feed = $('#ovFeed');
+	if (!feed) return;
+	const key = recent.length ? `${recent.length}|${recent[recent.length - 1].time}|${recent[recent.length - 1].objective}` : 'empty';
+	if (key === feedKey) return;
+	const atBottom = !feedKey || feed.scrollTop + feed.clientHeight >= feed.scrollHeight - 24;
+	feedKey = key;
+	feed.innerHTML = recent.length ? recent.map((r) => `<li><time>${fmtClock(r.time)}</time><span><b>${esc(r.state)}</b> ${esc(r.objective)}</span></li>`).join('') : '<li class="empty">No activity yet.</li>';
+	if (atBottom) feed.scrollTop = feed.scrollHeight;
+	$('#feedJump').hidden = atBottom;
+}
+
+function renderNow(st, recent) {
+	const box = $('#ovNow');
+	if (!box) return;
+	const list = recent.filter((r) => r.state !== 'Dashboard');
+	const last = list[list.length - 1];
+	if (!last || st.cls === 'offline') box.innerHTML = `${esc(st.text)}`;
+	else {
+		// how long the macro has been in this state (e.g. gathering this field)
+		let since = last.time;
+		for (let i = list.length - 2; i >= 0 && list[i].state === last.state && list[i].state !== 'Gathering'; i--) since = list[i].time;
+		const field = last.state === 'Gathering' ? fieldOf(last.objective) : null;
+		box.innerHTML = `${esc(field && !last.objective.startsWith('Ended') ? `Gathering in ${field}` : `${last.state}: ${last.objective.split(' - ')[0]}`)} <span class="muted">for ${fmtDur(store.now - since)}</span>`;
+	}
+	const s = store.samples[store.samples.length - 1];
+	const fresh = s && store.now - s.t < 180;
+	const bp = fresh && s.bp !== null ? s.bp : null;
+	$('#ovBackpack').style.width = `${bp ?? 0}%`;
+	$('#ovBackpackTxt').textContent = bp === null ? '–' : `${Math.round(bp)}%`;
+	const buffs = fresh ? Object.entries(s.b).filter(([, v]) => v > 0) : [];
+	$('#ovBuffs').innerHTML = buffs.length ? buffs.sort((a, b) => b[1] - a[1]).map(([k, v]) => {
+		const nm = BUFF_NAMES[k] || k;
+		const val = fmtBuff(nm, v);
+		return `<span class="chip">${esc(nm)}${val !== 'on' ? ` <b>${esc(val)}</b>` : ''}</span>`;
+	}).join('') : '<span class="muted">none detected</span>';
+}
+
+/* ---------- desktop alerts ---------- */
+const alertCfg = (() => { try { return JSON.parse(localStorage.getItem('natro-alerts') || '{}'); } catch (e) { return {}; } })();
+let alertSeen = 0, alertState = null;
+function alertKind(r) {
+	if (r.state === 'Disconnected') return 'disconnect';
+	if (r.state === 'You Died') return 'death';
+	if (r.state === 'Error' || r.state === 'Failed') return 'error';
+	if (r.state === 'Defeated' || (r.state === 'Completed' && /Vicious Bee/.test(r.objective))) return 'vicious';
+	if (r.state === 'Collecting' && /Planter/.test(r.objective)) return 'planter';
+	return null;
+}
+function notify(title, body) {
+	if (!alertCfg.on || !('Notification' in window) || Notification.permission !== 'granted') return;
+	try { new Notification(title, { body, icon: 'icon.svg', tag: `${title}|${body}` }); } catch (e) { /* not supported */ }
+}
+function checkAlerts(st, recent) {
+	const kinds = alertCfg.kinds || {};
+	if (alertSeen) {
+		for (const r of recent) {
+			if (r.time <= alertSeen) continue;
+			const k = alertKind(r);
+			if (k && kinds[k] !== false && (kinds[k] || ['disconnect', 'death', 'error'].includes(k))) notify(`Natro: ${r.state}`, r.objective);
+		}
+		const wasRunning = alertState === 'running' || alertState === 'paused';
+		if (wasRunning && (st.cls === 'stopped' || st.cls === 'offline') && kinds.stopped !== false) notify('Natro stopped', st.text);
+	}
+	if (recent.length) alertSeen = Math.max(alertSeen, recent[recent.length - 1].time);
+	else if (!alertSeen) alertSeen = store.now;
+	alertState = st.cls;
+}
+function setupAlerts() {
+	const on = $('#alertsOn'), kindsBox = $('#alertKinds');
+	alertCfg.kinds ||= {};
+	on.checked = !!alertCfg.on && 'Notification' in window && Notification.permission === 'granted';
+	for (const c of $$('[data-alert]')) if (alertCfg.kinds[c.dataset.alert] !== undefined) c.checked = alertCfg.kinds[c.dataset.alert];
+	const save = () => { try { localStorage.setItem('natro-alerts', JSON.stringify(alertCfg)); } catch (e) { /* private mode */ } kindsBox.classList.toggle('off', !alertCfg.on); };
+	if (!('Notification' in window)) { on.disabled = true; $('#alertNote').textContent = 'This browser does not support notifications.'; }
+	on.addEventListener('change', async () => {
+		alertCfg.on = on.checked;
+		if (on.checked && Notification.permission !== 'granted') {
+			const p = await Notification.requestPermission();
+			if (p !== 'granted') { alertCfg.on = on.checked = false; $('#alertNote').textContent = 'Notifications are blocked for this page. Allow them in the browser\'s site settings.'; }
+		}
+		save();
+		if (alertCfg.on) notify('Natro alerts are on', 'You will get a notification for the selected events.');
+	});
+	for (const c of $$('[data-alert]')) c.addEventListener('change', () => { alertCfg.kinds[c.dataset.alert] = c.checked; save(); });
+	save();
 }
 
 function currentSession() {
@@ -477,12 +568,16 @@ function renderOverviewSlow() {
 		{ label: 'Current honey', value: lastHoney ? fmtNum(lastHoney.h) : '–', sub: lastHoney ? `read at ${fmtClock(lastHoney.t)}` : 'needs Windows OCR' },
 		{ label: 'Session honey', value: fmtNum(earned), sub: sess.length ? `since ${fmtDayClock(sess[0].t)}` : 'no session yet' },
 		{ label: 'Honey / hour', value: sessSec >= 600 ? fmtNum(earned * 3600 / sessSec) : '–', sub: 'this session' },
+		{ label: 'Last hour', value: fmtNum(honeyGains(now - 3600, now).gains.reduce((a, g) => a + g.d, 0)), sub: 'honey earned' },
 		{ label: 'Session time', value: fmtDur(sessSec), sub: `${new Set(store.samples.filter((s) => s.t >= from).map((s) => s.s)).size} session(s) in 24 h` },
 		{ label: 'Total runtime', value: fmtDur(+cfg.TotalRuntime || 0), sub: 'all time, from Natro' }
 	]);
 	const r24 = honeyGains(from, now).readings;
+	// zoom to the readings there are, up to 24 hours
+	const cFrom = r24.length ? Math.max(from, r24[0][0] - Math.max(300, (now - r24[0][0]) * 0.05)) : from;
+	$('#ovHoneyTitle').textContent = `Honey, last ${fmtDur(now - cFrom).replace(/ 0[mh]$/, '')}`;
 	$('#ovHoneyNote').textContent = r24.length ? `${r24.length} readings` : '';
-	lineChart($('#ovHoneyChart'), r24, { color: 'var(--honey)', from, to: now, label: 'Honey', gap: 900 });
+	lineChart($('#ovHoneyChart'), r24, { color: 'var(--honey)', from: cFrom, to: now, label: 'Honey', gap: 900 });
 
 	// planters
 	const p = store.config.Planters || {};
@@ -522,6 +617,30 @@ function renderAnalytics() {
 		{ label: 'Sessions', value: String(ses.count) },
 		{ label: 'Planter harvests', value: String(ev.counts['Planter harvests'] || 0) }
 	]);
+
+	// honey per day (local days)
+	const d0 = new Date(from * 1000); d0.setHours(0, 0, 0, 0);
+	const days = [];
+	for (let d = new Date(d0); d.getTime() / 1000 < now; d.setDate(d.getDate() + 1)) days.push({ t: d.getTime() / 1000, v: 0, mins: 0 });
+	const dayIdx = (t) => { for (let i = days.length - 1; i >= 0; i--) if (t >= days[i].t) return i; return -1; };
+	for (const g of gains) { const i = dayIdx(g.t); if (i >= 0) days[i].v += g.d; }
+	for (const s of samplesIn(from, now)) { const i = dayIdx(s.t); if (i >= 0) days[i].mins++; }
+	barChart($('#anDaily'), days, DAY, {
+		tipFn: (b) => `${new Date(b.t * 1000).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}<br><b>${fmtNum(b.v)} honey</b><br><span class="muted">${fmtDur(b.mins * 60)} active${b.mins >= 30 ? ` · ${fmtNum(b.v * 60 / b.mins)}/h` : ''}</span>`
+	});
+
+	// sessions
+	const sess = new Map();
+	for (const s of samplesIn(from, now)) {
+		const x = sess.get(s.s) || { start: s.s, first: s.t, last: s.t, mins: 0, honey: 0 };
+		x.last = s.t; x.mins++;
+		sess.set(s.s, x);
+	}
+	for (const g of gains) { const x = sess.get(g.s); if (x) x.honey += g.d; }
+	const sRows = [...sess.values()].sort((a, b) => b.start - a.start).slice(0, 30);
+	$('#anSessions').innerHTML = sRows.length ? `<tr><th>Started</th><th>Ended</th><th>Active</th><th>Honey</th><th>Honey / hour</th></tr>` + sRows.map((x) =>
+		`<tr><td>${esc(fmtDayClock(x.start))}</td><td>${store.now - x.last < 180 ? '<span class="ready">running</span>' : esc(fmtDayClock(x.last))}</td><td>${fmtDur(x.mins * 60)}</td><td>${fmtNum(x.honey)}</td><td>${x.mins >= 10 ? fmtNum(x.honey * 60 / x.mins) : '–'}</td></tr>`).join('')
+		: '<tr><td class="empty">No sessions in this range yet.</td></tr>';
 
 	const total = SPLIT.reduce((a, s) => a + act.split[s.key], 0);
 	if (total > 0) {
@@ -615,6 +734,7 @@ function route() {
 	$('#side').classList.remove('open');
 	hideTip();
 	renderPage();
+	if (store.page === 'overview') { const f = $('#ovFeed'); f.scrollTop = f.scrollHeight; }
 }
 
 /* ---------- wiring ---------- */
@@ -638,6 +758,9 @@ $('#grRange').addEventListener('click', (e) => {
 	renderGraphs();
 });
 $('#logFilter').addEventListener('input', renderLog);
+$('#feedJump').addEventListener('click', () => { const f = $('#ovFeed'); f.scrollTop = f.scrollHeight; $('#feedJump').hidden = true; });
+$('#ovFeed').addEventListener('scroll', () => { const f = $('#ovFeed'); if (f.scrollTop + f.clientHeight >= f.scrollHeight - 24) $('#feedJump').hidden = true; });
+setupAlerts();
 $('#themeBtn').addEventListener('click', () => {
 	const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
 	document.documentElement.dataset.theme = next;
