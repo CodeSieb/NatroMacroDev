@@ -4,6 +4,13 @@ setlocal EnableDelayedExpansion
 chcp 65001 > nul
 cd %~dp0
 
+:: an update was interrupted while copying files (crash or power cut): put the previous version back first
+:: (started in its own window so this file can be replaced while it runs)
+if exist "settings\update_inprogress.txt" if exist "update_backup\SelfUpdate.ps1" (
+	start "Natro Macro Update" powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0update_backup\SelfUpdate.ps1" -Dir "%~dp0." -Recover
+	exit
+)
+
 :: IF script and executable exist, run the macro
 if exist "submacros\natro_macro.ahk" (
 	if exist "submacros\AutoHotkey32.exe" (

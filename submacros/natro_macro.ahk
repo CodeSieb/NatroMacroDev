@@ -2800,7 +2800,7 @@ MainGui.Add("Button", "x10 y184 w150 h20 vGenerateBeeListButton Disabled", "Expo
 MainGui.Add("Button", "x10 y206 w150 h20 vCopySettingsButton Disabled", "Copy Settings...").OnEvent("Click", nm_CopySettingsButton)
 ;calculators
 MainGui.Add("Button", "x175 y40 w150 h20 vBSSCalculatorsButton Disabled", "BSS Calculators").OnEvent("Click", nm_BSSCalculators)
-MainGui.Add("Button", "x175 y62 w150 h20 vBuildUpdateButton", "Check for Updates").OnEvent("Click", (*) => nm_CheckBuildUpdate(1))
+MainGui.Add("Button", "x175 y62 w150 h20 vBuildUpdateButton", "Check for Updates").OnEvent("Click", nm_BuildUpdateMenu)
 ;fps editor
 MainGui.Add("Button", "x175 y122 w150 h40 vRobloxFPSButton Disabled", "Edit FPS").OnEvent("Click", robloxFPSGui)
 ;autoclicker
@@ -3562,6 +3562,9 @@ try {
 }
 
 SetTimer Background, 2000
+;tell SelfUpdate.ps1 that this version loaded fine, and show the result of an update that could not be installed
+try FileDelete "settings\update_verify.txt"
+SetTimer nm_ShowUpdateResult, -3000
 if (A_Args.Has(1) && (A_Args[1] = 1)){
 	ForceStart := 1
 	SetTimer start, -1000
@@ -11370,6 +11373,38 @@ nm_CheckBuildUpdate(manual := 0){
 		if manual
 			MsgBox("Could not check for updates!", "Natro Macro Update", 0x40010 " T30")
 }
+;Check for Updates button: check now, or go back to the version from before the last update
+nm_BuildUpdateMenu(*){
+	m := Menu()
+	m.Add("Check for updates", (*) => nm_CheckBuildUpdate(1))
+	m.Add("Go back to the previous version...", nm_BuildRollback)
+	if !FileExist("update_backup\previous\submacros\natro_macro.ahk")
+		m.Disable("Go back to the previous version...")
+	m.Show()
+}
+nm_BuildRollback(*){
+	global MacroState
+	if MacroState {
+		MsgBox("Stop the macro before going back to the previous version.", "Natro Macro Update", 0x40010 " T30")
+		return
+	}
+	prev := ""
+	try prev := SubStr(Trim(FileRead("update_backup\previous_sha.txt"), " `t`r`n"), 1, 7)
+	if (MsgBox("Go back to the version you had before the last update" ((prev != "") ? " (" prev ")" : "") "?`n`nYour settings are kept. Natro closes, goes back and starts again.", "Natro Macro Update", 0x40024 " Owner" MainGui.Hwnd) != "Yes")
+		return
+	Run 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' A_WorkingDir '\submacros\SelfUpdate.ps1" -Rollback -Dir "' A_WorkingDir '" -WaitPid ' ProcessExist()
+	ExitApp
+}
+;shows what happened to the last update if SelfUpdate.ps1 had to stop or undo it
+nm_ShowUpdateResult(){
+	if !FileExist("settings\update_result.txt")
+		return
+	try text := FileRead("settings\update_result.txt")
+	catch
+		return
+	try FileDelete "settings\update_result.txt"
+	MsgBox(text "`n`nDetails are in settings\update_log.txt.", "Natro Macro Update", 0x40030 " T60")
+}
 ;update started from the web dashboard (Status.ahk posts 0x5561): no questions, progress goes to the status log
 nm_RemoteBuildUpdate(*){
 	SetTimer(() => nm_CheckBuildUpdate(2), -100)
@@ -11378,7 +11413,7 @@ nm_RemoteBuildUpdate(*){
 ;manual: 0 = check on start-up, 1 = Check for Updates button, 2 = web dashboard (updates without asking)
 nm_BuildUpdateHandler(manual, req){
 	global BuildRepo, BuildBranch, IgnoreBuildSHA, MacroState
-	local commit, sha, installed := "", message, title
+	local commit, sha, installed := "", message, title, failed := ""
 	if (req.readyState != 4)
 		return
 	if (manual = 2) {
@@ -11392,6 +11427,9 @@ nm_BuildUpdateHandler(manual, req){
 		try installed := Trim(FileRead("settings\build_sha.txt"), " `t`r`n")
 		if (installed = sha)
 			return nm_setStatus("Update", "Already on the latest version")
+		try failed := Trim(FileRead("settings\update_failed_sha.txt"), " `t`r`n")
+		if (IsSet(failed) && (failed = sha))
+			return nm_setStatus("Update", SubStr(sha, 1, 7) " did not install before, use Check for Updates in Natro to retry")
 		if MacroState
 			return nm_setStatus("Update", "Stop the macro before updating")
 		nm_setStatus("Update", "Installing " SubStr(sha, 1, 7) ", Natro restarts")
@@ -11423,6 +11461,12 @@ nm_BuildUpdateHandler(manual, req){
 	}
 	if (!manual && (sha = IgnoreBuildSHA))
 		return
+	try failed := Trim(FileRead("settings\update_failed_sha.txt"), " `t`r`n")
+	if (IsSet(failed) && (failed = sha)) {
+		if !manual
+			return
+		message .= "`n`nNote: this version could not be installed or did not start last time, and Natro went back to the version you had before."
+	}
 	if MacroState {
 		if manual
 			MsgBox("Stop the macro before updating.", "Natro Macro Update", 0x40010 " T30")
