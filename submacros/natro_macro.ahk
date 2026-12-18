@@ -399,6 +399,10 @@ nm_importConfig()
 		, "TimersHotkey", "F5"
 		, "ShowOnPause", 0
 		, "IgnoreUpdateVersion", ""
+		, "BuildUpdateCheck", 1
+		, "BuildRepo", "CodeSieb/natromacrodev"
+		, "BuildBranch", "web-dashboard"
+		, "IgnoreBuildSHA", ""
 		, "IgnoreIncorrectRobloxSettings", 0 
 		, "FDCWarn", 1
 		, "priorityListNumeric", 12345678
@@ -2629,6 +2633,8 @@ SendMessage 0x1331, 0, 20, , TabCtrl ; set minimum tab width
 ; check for update
 try AsyncHttpRequest("GET", "https://api.github.com/repos/NatroTeam/NatroMacro/releases", nm_AutoUpdateHandler
 , Map("accept", "application/vnd.github+json", "X-GitHub-Api-Version", "2022-11-28"))
+; check for updates of this custom build (BuildRepo / BuildBranch)
+(BuildUpdateCheck = 1) && nm_CheckBuildUpdate()
 ; open Timers
 if (TimersOpen = 1)
 	run '"' exe_path32 '" /script "' A_WorkingDir '\submacros\PlanterTimers.ahk"'
@@ -2792,7 +2798,8 @@ MainGui.Add("Button", "x10 y124 w150 h40 vAutoMutatorButton Disabled", "Auto Jel
 MainGui.Add("Button", "x10 y184 w150 h20 vGenerateBeeListButton Disabled", "Export Hive Bee List").OnEvent("Click", nm_GenerateBeeList)
 MainGui.Add("Button", "x10 y206 w150 h20 vCopySettingsButton Disabled", "Copy Settings...").OnEvent("Click", nm_CopySettingsButton)
 ;calculators
-MainGui.Add("Button", "x175 y40 w150 h40 vBSSCalculatorsButton Disabled", "BSS Calculators`n(Google Sheets)").OnEvent("Click", nm_BSSCalculators)
+MainGui.Add("Button", "x175 y40 w150 h20 vBSSCalculatorsButton Disabled", "BSS Calculators").OnEvent("Click", nm_BSSCalculators)
+MainGui.Add("Button", "x175 y62 w150 h20 vBuildUpdateButton", "Check for Updates").OnEvent("Click", (*) => nm_CheckBuildUpdate(1))
 ;fps editor
 MainGui.Add("Button", "x175 y122 w150 h40 vRobloxFPSButton Disabled", "Edit FPS").OnEvent("Click", robloxFPSGui)
 ;autoclicker
@@ -11350,6 +11357,55 @@ nm_priorityListGui(*) {
 	exec.StdIn.Write(script), exec.StdIn.Close()
 
 	return (PGUIPID := exec.ProcessID)
+}
+;self-update for this custom build: compares the installed commit (settings\build_sha.txt) with the newest commit
+;of BuildBranch on BuildRepo, then SelfUpdate.ps1 replaces the program files and keeps the settings folder as it is
+nm_CheckBuildUpdate(manual := 0){
+	global BuildRepo, BuildBranch
+	try AsyncHttpRequest("GET", "https://api.github.com/repos/" BuildRepo "/commits/" BuildBranch, nm_BuildUpdateHandler.Bind(manual)
+		, Map("accept", "application/vnd.github+json", "X-GitHub-Api-Version", "2022-11-28"))
+	catch
+		manual && MsgBox("Could not check for updates!", "Natro Macro Update", 0x40010 " T30")
+}
+nm_BuildUpdateHandler(manual, req){
+	global BuildRepo, BuildBranch, IgnoreBuildSHA, MacroState
+	local commit, sha, installed := "", message, title
+	if (req.readyState != 4)
+		return
+	if (req.status != 200) {
+		manual && MsgBox("Could not check for updates! (GitHub answered " req.status ")", "Natro Macro Update", 0x40010 " T30")
+		return
+	}
+	try {
+		commit := JSON.parse(req.responseText)
+		sha := commit["sha"], message := StrSplit(commit["commit"]["message"], "`n", "`r")[1]
+	} catch
+		return
+	try installed := Trim(FileRead("settings\build_sha.txt"), " `t`r`n")
+	if (installed = "") { ; first start of a downloaded build: assume it is the newest one
+		try FileAppend sha, "settings\build_sha.txt"
+		manual && MsgBox("You have the latest version of the " BuildBranch " build.", "Natro Macro Update", 0x40040 " T30")
+		return
+	}
+	if (installed = sha) {
+		manual && MsgBox("You have the latest version of the " BuildBranch " build.", "Natro Macro Update", 0x40040 " T30")
+		return
+	}
+	if (!manual && (sha = IgnoreBuildSHA))
+		return
+	if MacroState {
+		manual && MsgBox("Stop the macro before updating.", "Natro Macro Update", 0x40010 " T30")
+		return
+	}
+	title := "A new version of your Natro build (" BuildBranch ") is available!`n`nLatest change: " message "`n`n"
+		. "Update now? Your settings, patterns and paths are kept. Natro closes, updates and starts again.`n"
+		. "Click No to skip this version."
+	if (MsgBox(title, "Natro Macro Update", 0x40024 " Owner" MainGui.Hwnd) = "Yes") {
+		Run 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' A_WorkingDir '\submacros\SelfUpdate.ps1" -Repo "' BuildRepo '" -Sha "' sha '" -Dir "' A_WorkingDir '" -WaitPid ' ProcessExist()
+		ExitApp
+	}
+	else
+		IniWrite (IgnoreBuildSHA := sha), "settings\nm_config.ini", "Settings", "IgnoreBuildSHA"
 }
 ;copy settings between Natro versions: save them to a backup file, or load them from a backup file or another Natro folder
 ;settings are stored as name=value lines and missing/unknown names are filled in/dropped on load, so this also works between versions
