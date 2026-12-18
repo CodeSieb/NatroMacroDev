@@ -715,14 +715,56 @@ bitmaps["moon"] := Gdip_BitmapFromBase64("iVBORw0KGgoAAAANSUhEUgAAACgAAAAoCAMAAA
 
 discordUIDCommands_is_role := strlen(discordUIDCommands) && SubStr(discordUIDCommands, 1, 1) == "&"
 
+nm_StartSlashCommands()
+
 Loop
 {
 	(status_buffer.Length > 0) && nm_status(status_buffer[1])
 	(Mod(A_Index, 5) = 0) && discord.GetCommands(MainChannelID)
+	(Mod(A_Index, 5) = 0) && nm_ReadSlashCommands()
 	(command_buffer.Length > 0) && nm_command(command_buffer[1])
 	(Mod(A_Index, 10) = 0) && nm_honey()
 	((DebugLogEnabled = 1) && (logsize > 8000000)) && nm_TrimLog(4194304) ; trim to 4MiB
 	Sleep 100
+}
+
+;starts the slash command helper (SlashCommands.ps1), which turns Discord slash commands into text commands
+nm_StartSlashCommands()
+{
+	global discordMode, MainChannelCheck, MainChannelID, bottoken, SlashCommandsPID
+	SlashCommandsPID := 0
+	if !((discordMode = 1) && (MainChannelCheck = 1) && MainChannelID && bottoken)
+		return
+	try DirCreate "settings\slash_queue"
+	EnvSet "NATRO_BOT_TOKEN", bottoken
+	EnvSet "NATRO_CHANNEL_ID", MainChannelID
+	EnvSet "NATRO_DIR", A_WorkingDir
+	EnvSet "NATRO_STATUS_PID", ProcessExist()
+	try Run 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' A_ScriptDir '\SlashCommands.ps1"', A_WorkingDir, "Hide", &SlashCommandsPID
+	EnvSet "NATRO_BOT_TOKEN"
+}
+
+;moves slash commands written by SlashCommands.ps1 into the command buffer
+nm_ReadSlashCommands()
+{
+	global commandPrefix, SlashCommandsPID
+	if !SlashCommandsPID
+		return
+	Loop Files "settings\slash_queue\*.json"
+	{
+		try
+		{
+			obj := JSON.parse(FileRead(A_LoopFileFullPath, "UTF-8"))
+			if (obj.Has("notBefore") && (obj["notBefore"] > nowUnix()))
+				continue
+			FileDelete A_LoopFileFullPath
+			if (obj.Has("notBefore") && (obj["notBefore"] < nowUnix() - 120)) ; too old, e.g. left over while the macro was closed
+				continue
+			command_buffer.Push({content: commandPrefix obj["content"], id: obj["id"], url: "", user_id: obj["user_id"]})
+		}
+		catch
+			try FileDelete A_LoopFileFullPath
+	}
 }
 
 nm_status(status)
@@ -2686,6 +2728,8 @@ nm_sendItemPicture(wParam, lParam,*) {
 ExitFunc(*)
 {
 	Critical
+	global SlashCommandsPID
+	try (IsSet(SlashCommandsPID) && SlashCommandsPID) && ProcessClose(SlashCommandsPID)
 	global status_buffer
 	arr := []
 	for k,v in status_buffer
