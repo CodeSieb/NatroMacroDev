@@ -314,100 +314,180 @@ function empty(el, text) { el.innerHTML = `<div class="empty">${esc(text)}</div>
 
 function frame(el, yMin, yMax, from, to, yFmt) {
 	el.innerHTML = '';
-	const W = el.clientWidth || 600, H = el.clientHeight || 220, m = { l: 48, r: 10, t: 8, b: 22 };
+	const W = el.clientWidth || 600, H = el.clientHeight || 220, m = { l: 52, r: 14, t: 12, b: 26 };
 	const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img' }, el);
-	const ticks = niceTicks(yMin, yMax);
+	const defs = svgEl('defs', {}, svg);
+	const ticks = niceTicks(yMin, yMax, H < 180 ? 3 : 4);
 	const y0 = ticks[0], y1 = ticks[ticks.length - 1];
 	const x = (t) => m.l + (t - from) / (to - from || 1) * (W - m.l - m.r);
 	const y = (v) => H - m.b - (v - y0) / (y1 - y0 || 1) * (H - m.t - m.b);
 	for (const v of ticks) {
 		svgEl('line', { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), class: v === y0 ? 'baseline' : 'gridline' }, svg);
-		svgEl('text', { x: m.l - 6, y: y(v) + 4, 'text-anchor': 'end' }, svg).textContent = yFmt(v);
+		svgEl('text', { x: m.l - 8, y: y(v) + 4, 'text-anchor': 'end' }, svg).textContent = yFmt(v);
 	}
 	const tt = timeTicks(from, to, W - m.l - m.r);
-	for (const t of tt.ticks) svgEl('text', { x: x(t), y: H - 6, 'text-anchor': 'middle' }, svg).textContent = tt.fmt(t);
-	return { svg, W, H, m, x, y, y0 };
+	for (const t of tt.ticks) {
+		if (x(t) < m.l + 14 || x(t) > W - m.r - 14) continue;
+		svgEl('line', { x1: x(t), x2: x(t), y1: H - m.b, y2: H - m.b + 4, class: 'baseline' }, svg);
+		svgEl('text', { x: x(t), y: H - 7, 'text-anchor': 'middle' }, svg).textContent = tt.fmt(t);
+	}
+	return { svg, defs, W, H, m, x, y, y0, y1 };
 }
 
-// line or area over time; gaps longer than gap seconds break the line
-function lineChart(el, points, { color = 'var(--line)', area = true, yFmt = fmtNum, from, to, zero = false, max = null, gap = 600, label = '' } = {}) {
-	if (!points.length) return empty(el, 'No data in this range yet.');
-	let lo = Math.min(...points.map((p) => p[1])), hi = Math.max(...points.map((p) => p[1]));
-	if (zero) lo = 0;
-	if (max !== null) hi = Math.max(hi, max);
-	if (hi === lo) { hi = hi + Math.max(1, Math.abs(hi) * 0.05); lo = zero ? 0 : lo - Math.max(1, Math.abs(lo) * 0.05); }
-	const f = frame(el, lo, hi, from, to, yFmt);
+let gradId = 0;
+// vertical fade from the series color to transparent, like the areas in Natro's hourly report
+function fadeGradient(defs, color, top = 0.38, bottom = 0.02) {
+	const id = `fade${++gradId}`;
+	const g = svgEl('linearGradient', { id, x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
+	svgEl('stop', { offset: '0', style: `stop-color:${color};stop-opacity:${top}` }, g);
+	svgEl('stop', { offset: '1', style: `stop-color:${color};stop-opacity:${bottom}` }, g);
+	return `url(#${id})`;
+}
+
+// smooth curve through the points that never overshoots (monotone cubic), so a flat stretch stays flat
+function smoothPath(p, move = true) {
+	if (p.length < 3) return p.map((q, i) => `${i || !move ? 'L' : 'M'}${q[0].toFixed(1)},${q[1].toFixed(1)}`).join('');
+	const n = p.length, d = [], s = [];
+	for (let i = 0; i < n - 1; i++) { const dx = p[i + 1][0] - p[i][0]; d.push(dx); s.push(dx ? (p[i + 1][1] - p[i][1]) / dx : 0); }
+	const m = [s[0]];
+	for (let i = 1; i < n - 1; i++) m.push(s[i - 1] * s[i] <= 0 ? 0 : 3 * (d[i - 1] + d[i]) / ((2 * d[i] + d[i - 1]) / s[i - 1] + (d[i] + 2 * d[i - 1]) / s[i]));
+	m.push(s[n - 2]);
+	let out = `${move ? 'M' : 'L'}${p[0][0].toFixed(1)},${p[0][1].toFixed(1)}`;
+	for (let i = 0; i < n - 1; i++) {
+		const h = d[i] / 3;
+		out += `C${(p[i][0] + h).toFixed(1)},${(p[i][1] + m[i] * h).toFixed(1)} ${(p[i + 1][0] - h).toFixed(1)},${(p[i + 1][1] - m[i + 1] * h).toFixed(1)} ${p[i + 1][0].toFixed(1)},${p[i + 1][1].toFixed(1)}`;
+	}
+	return out;
+}
+
+// groups readings into one bucket per few pixels (average, lowest, highest, last) and splits at gaps
+function bucketize(points, from, to, n, gap) {
+	const size = (to - from) / n, map = new Map();
+	// readings that are always far apart (sparse data) still make a line; only a pause much longer than usual breaks it
+	const diffs = [];
+	for (let i = 1; i < points.length; i++) if (points[i][0] >= from && points[i][0] <= to) diffs.push(points[i][0] - points[i - 1][0]);
+	if (diffs.length) { diffs.sort((a, b) => a - b); gap = Math.max(gap, diffs[Math.floor(diffs.length / 2)] * 3); }
+	for (const [t, v] of points) {
+		if (t < from || t > to) continue;
+		const i = Math.min(n - 1, Math.floor((t - from) / size));
+		let b = map.get(i);
+		if (!b) map.set(i, b = { i, t0: t, t1: t, sum: 0, n: 0, min: v, max: v, last: v });
+		b.sum += v; b.n++; b.min = Math.min(b.min, v); b.max = Math.max(b.max, v); b.last = v; b.t1 = t;
+	}
+	const list = [...map.values()].sort((a, b) => a.i - b.i);
 	const segs = [];
 	let cur = [];
-	for (let i = 0; i < points.length; i++) {
-		if (i && points[i][0] - points[i - 1][0] > gap) { segs.push(cur); cur = []; }
-		cur.push(points[i]);
+	for (const b of list) {
+		b.avg = b.sum / b.n;
+		b.t = (b.t0 + b.t1) / 2;
+		if (cur.length && b.t0 - cur[cur.length - 1].t1 > gap) { segs.push(cur); cur = []; }
+		cur.push(b);
 	}
-	segs.push(cur);
+	if (cur.length) segs.push(cur);
+	return segs;
+}
+
+// smooth line with a faded area over time; dense data is averaged per few pixels with a light low-high band
+function lineChart(el, points, { color = 'var(--line)', area = true, yFmt = fmtNum, from, to, zero = false, max = null, gap = 600, label = '', agg = 'avg', band = false } = {}) {
+	if (!points.length) return empty(el, 'No data in this range yet.');
+	const W = el.clientWidth || 600;
+	const segs = bucketize(points, from, to, Math.max(20, Math.floor((W - 66) / (band ? 8 : 4))), gap);
+	if (!segs.length) return empty(el, 'No data in this range yet.');
+	const val = (b) => agg === 'last' ? b.last : b.avg;
+	const all = segs.flat();
+	let lo = Math.min(...all.map((b) => band ? b.min : val(b))), hi = Math.max(...all.map((b) => band ? b.max : val(b)));
+	if (zero) lo = 0;
+	if (hi === lo) { hi = hi + Math.max(1, Math.abs(hi) * 0.05); lo = zero ? 0 : lo - Math.max(1, Math.abs(lo) * 0.05); }
+	else if (max === null) { const pad = (hi - lo) * 0.08; hi += pad; if (!zero) lo -= pad; }
+	if (max !== null) hi = Math.max(hi, max);
+	const f = frame(el, lo, hi, from, to, yFmt);
+	const fill = fadeGradient(f.defs, color);
+	const base = f.y(f.y0);
+	const sparse = all.length <= 30;
 	for (const s of segs) {
-		const d = s.map((p, i) => `${i ? 'L' : 'M'}${f.x(p[0]).toFixed(1)},${f.y(p[1]).toFixed(1)}`).join('');
-		if (area && s.length > 1) {
-			svgEl('path', { d: `${d}L${f.x(s[s.length - 1][0]).toFixed(1)},${f.y(f.y0)}L${f.x(s[0][0]).toFixed(1)},${f.y(f.y0)}Z`, fill: color, 'fill-opacity': 0.14, stroke: 'none' }, f.svg);
+		const pts = s.map((b) => [f.x(b.t), f.y(val(b))]);
+		if (band && s.length > 1) {
+			const top = s.map((b) => [f.x(b.t), f.y(b.max)]), bot = s.map((b) => [f.x(b.t), f.y(b.min)]).reverse();
+			svgEl('path', { d: `${smoothPath(top)}${smoothPath(bot, false)}Z`, fill: color, 'fill-opacity': 0.12, stroke: 'none' }, f.svg);
 		}
-		if (s.length === 1) svgEl('circle', { cx: f.x(s[0][0]), cy: f.y(s[0][1]), r: 2.5, fill: color }, f.svg);
-		else svgEl('path', { d, fill: 'none', stroke: color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, f.svg);
+		if (s.length === 1) { svgEl('circle', { cx: pts[0][0], cy: pts[0][1], r: 3.5, fill: color }, f.svg); continue; }
+		const d = smoothPath(pts);
+		if (area) svgEl('path', { d: `${d}L${pts[pts.length - 1][0].toFixed(1)},${base}L${pts[0][0].toFixed(1)},${base}Z`, fill, stroke: 'none' }, f.svg);
+		svgEl('path', { d, fill: 'none', stroke: color, 'stroke-width': 2.5, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, f.svg);
+		if (sparse) for (const q of pts) svgEl('circle', { cx: q[0], cy: q[1], r: 3, fill: color, stroke: 'var(--surface)', 'stroke-width': 1.5 }, f.svg);
 	}
-	// hover layer: crosshair + nearest point
+	// newest value: dot with a halo and its value
+	const lastB = all[all.length - 1], lx = f.x(lastB.t), ly = f.y(val(lastB));
+	svgEl('circle', { cx: lx, cy: ly, r: 7, fill: color, 'fill-opacity': 0.2 }, f.svg);
+	svgEl('circle', { cx: lx, cy: ly, r: 3.5, fill: color, stroke: 'var(--surface)', 'stroke-width': 1.5 }, f.svg);
+	const txt = yFmt(val(lastB)), tw = txt.length * 6.6 + 12;
+	const bx = Math.min(f.W - f.m.r - tw, Math.max(f.m.l, lx - tw / 2)), by = ly - 30 < f.m.t ? ly + 12 : ly - 30;
+	svgEl('rect', { x: bx, y: by, width: tw, height: 18, rx: 5, fill: 'var(--surface-2)', stroke: color, 'stroke-opacity': 0.6 }, f.svg);
+	svgEl('text', { x: bx + tw / 2, y: by + 13, 'text-anchor': 'middle', class: 'chart-val' }, f.svg).textContent = txt;
+	// hover layer: crosshair + nearest bucket
 	const cross = svgEl('line', { y1: f.m.t, y2: f.H - f.m.b, class: 'cross', visibility: 'hidden' }, f.svg);
-	const dot = svgEl('circle', { r: 4, fill: color, stroke: 'var(--surface)', 'stroke-width': 2, visibility: 'hidden' }, f.svg);
+	const dot = svgEl('circle', { r: 4.5, fill: color, stroke: 'var(--surface)', 'stroke-width': 2, visibility: 'hidden' }, f.svg);
 	const hit = svgEl('rect', { x: f.m.l, y: 0, width: f.W - f.m.l - f.m.r, height: f.H, fill: 'transparent' }, f.svg);
 	hit.addEventListener('mousemove', (evt) => {
 		const r = f.svg.getBoundingClientRect(), px = (evt.clientX - r.left) * f.W / r.width;
-		const t = from + (px - f.m.l) / (f.W - f.m.l - f.m.r) * (to - from);
-		let best = points[0];
-		for (const p of points) if (Math.abs(p[0] - t) < Math.abs(best[0] - t)) best = p;
-		cross.setAttribute('x1', f.x(best[0])); cross.setAttribute('x2', f.x(best[0])); cross.setAttribute('visibility', 'visible');
-		dot.setAttribute('cx', f.x(best[0])); dot.setAttribute('cy', f.y(best[1])); dot.setAttribute('visibility', 'visible');
-		showTip(evt, `${fmtDayClock(best[0])}<br><b>${esc(label)} ${esc(yFmt(best[1]))}</b>`);
+		let best = all[0];
+		for (const b of all) if (Math.abs(f.x(b.t) - px) < Math.abs(f.x(best.t) - px)) best = b;
+		cross.setAttribute('x1', f.x(best.t)); cross.setAttribute('x2', f.x(best.t)); cross.setAttribute('visibility', 'visible');
+		dot.setAttribute('cx', f.x(best.t)); dot.setAttribute('cy', f.y(val(best))); dot.setAttribute('visibility', 'visible');
+		const range = band && best.n > 1 && best.max !== best.min ? `<br><span class="muted">${esc(yFmt(best.min))} to ${esc(yFmt(best.max))}</span>` : '';
+		const when = best.t1 - best.t0 > 90 ? `${fmtClock(best.t0)}–${fmtClock(best.t1)}` : fmtDayClock(best.t1);
+		showTip(evt, `${esc(when)}<br><b>${esc(label)} ${esc(yFmt(val(best)))}</b>${range}`);
 	});
 	hit.addEventListener('mouseleave', () => { cross.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); hideTip(); });
 }
 
-// vertical bars per time bucket, rounded data end, 2px gap
+// vertical bars per time bucket with a soft gradient and rounded tops; the best one gets its value on top
 function barChart(el, buckets, size, { color = 'var(--honey)', yFmt = fmtNum, tipFn } = {}) {
 	if (!buckets.length || !buckets.some((b) => b.v > 0)) return empty(el, 'No honey recorded in this range yet.');
 	const from = buckets[0].t, to = buckets[buckets.length - 1].t + size;
-	const f = frame(el, 0, Math.max(...buckets.map((b) => b.v)), from, to, yFmt);
-	const bw = Math.max(2, f.x(from + size) - f.x(from) - 2);
+	const top = Math.max(...buckets.map((b) => b.v));
+	const f = frame(el, 0, top * 1.12, from, to, yFmt);
+	const g0 = fadeGradient(f.defs, color, 1, 0.55);
+	const slot = f.x(from + size) - f.x(from);
+	const bw = Math.max(2, Math.min(56, slot * 0.72)), off = (slot - bw) / 2;
+	const best = buckets.reduce((a, b) => (b.v > a.v ? b : a), buckets[0]);
 	for (const b of buckets) {
-		const x0 = f.x(b.t) + 1, y0 = f.y(0), y1 = f.y(b.v), h = y0 - y1;
+		const x0 = f.x(b.t) + off, y0 = f.y(0), y1 = f.y(b.v), h = y0 - y1;
 		const g = svgEl('g', {}, f.svg);
 		if (h > 0.5) {
-			const r = Math.min(4, bw / 2, h);
-			svgEl('path', { d: `M${x0},${y0}V${y1 + r}Q${x0},${y1} ${x0 + r},${y1}H${x0 + bw - r}Q${x0 + bw},${y1} ${x0 + bw},${y1 + r}V${y0}Z`, fill: color }, g);
+			const r = Math.min(6, bw / 2, h);
+			svgEl('path', { d: `M${x0},${y0}V${y1 + r}Q${x0},${y1} ${x0 + r},${y1}H${x0 + bw - r}Q${x0 + bw},${y1} ${x0 + bw},${y1 + r}V${y0}Z`, fill: g0, class: 'bar' }, g);
+			if (b === best && bw >= 18) svgEl('text', { x: x0 + bw / 2, y: y1 - 6, 'text-anchor': 'middle', class: 'chart-val' }, g).textContent = yFmt(b.v);
 		}
-		const hit = svgEl('rect', { x: x0 - 1, y: f.m.t, width: bw + 2, height: f.H - f.m.t - f.m.b, fill: 'transparent' }, g);
-		hit.addEventListener('mousemove', (evt) => showTip(evt, tipFn(b)));
-		hit.addEventListener('mouseleave', hideTip);
+		const hit = svgEl('rect', { x: f.x(b.t), y: f.m.t, width: slot, height: f.H - f.m.t - f.m.b, fill: 'transparent' }, g);
+		hit.addEventListener('mousemove', (evt) => { g.classList.add('hover'); showTip(evt, tipFn(b)); });
+		hit.addEventListener('mouseleave', () => { g.classList.remove('hover'); hideTip(); });
 	}
 }
 
-// small step chart for one buff
+// small smooth area for one buff, averaged per few pixels
 function miniChart(el, points, from, to, max, color, name) {
 	el.innerHTML = '';
 	const W = el.clientWidth || 220, H = el.clientHeight || 60;
 	const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}` }, el);
-	const x = (t) => (t - from) / (to - from || 1) * W, y = (v) => H - 1 - Math.min(v, max) / (max || 1) * (H - 4);
+	const fill = fadeGradient(svgEl('defs', {}, svg), color, 0.45, 0.04);
+	const x = (t) => (t - from) / (to - from || 1) * W, y = (v) => H - 1 - Math.min(v, max) / (max || 1) * (H - 6);
 	svgEl('line', { x1: 0, x2: W, y1: H - 0.5, y2: H - 0.5, class: 'baseline' }, svg);
-	let d = '';
-	for (let i = 0; i < points.length; i++) {
-		const [t, v] = points[i];
-		const gap = i && t - points[i - 1][0] > 180;
-		d += (i === 0 || gap) ? `M${x(t).toFixed(1)},${y(0)}L${x(t).toFixed(1)},${y(v).toFixed(1)}` : `H${x(t).toFixed(1)}V${y(v).toFixed(1)}`;
-		if (i + 1 === points.length || points[i + 1][0] - t > 180) d += `H${x(t + 60).toFixed(1)}V${y(0)}`;
+	const segs = bucketize(points, from, to, Math.max(10, Math.floor(W / 5)), 180);
+	const all = segs.flat();
+	for (const s of segs) {
+		const pts = s.map((b) => [x(b.t), y(b.avg)]);
+		if (pts.length === 1) pts.push([pts[0][0] + 3, pts[0][1]]);
+		const d = smoothPath(pts);
+		svgEl('path', { d: `${d}L${pts[pts.length - 1][0].toFixed(1)},${H - 1}L${pts[0][0].toFixed(1)},${H - 1}Z`, fill, stroke: 'none' }, svg);
+		svgEl('path', { d, fill: 'none', stroke: color, 'stroke-width': 1.8, 'stroke-linejoin': 'round' }, svg);
 	}
-	if (d) svgEl('path', { d, fill: color, 'fill-opacity': 0.25, stroke: color, 'stroke-width': 1.5, 'stroke-linejoin': 'round' }, svg);
 	const hit = svgEl('rect', { x: 0, y: 0, width: W, height: H, fill: 'transparent' }, svg);
 	hit.addEventListener('mousemove', (evt) => {
-		const r = svg.getBoundingClientRect(), t = from + (evt.clientX - r.left) / r.width * (to - from);
+		const r = svg.getBoundingClientRect(), px = (evt.clientX - r.left) * W / r.width;
 		let best = null;
-		for (const p of points) if (!best || Math.abs(p[0] - t) < Math.abs(best[0] - t)) best = p;
-		if (best) showTip(evt, `${fmtDayClock(best[0])}<br><b>${esc(name)} ${best[1] > 0 ? esc(fmtBuff(name, best[1])) : 'off'}</b>`);
+		for (const b of all) if (!best || Math.abs(x(b.t) - px) < Math.abs(x(best.t) - px)) best = b;
+		if (best) showTip(evt, `${fmtDayClock(best.t1)}<br><b>${esc(name)} ${best.avg > 0 ? esc(fmtBuff(name, best.avg)) : 'off'}</b>`);
 	});
 	hit.addEventListener('mouseleave', hideTip);
 }
@@ -609,7 +689,7 @@ function renderOverviewSlow() {
 	const cFrom = r24.length ? Math.max(from, r24[0][0] - Math.max(300, (now - r24[0][0]) * 0.05)) : from;
 	$('#ovHoneyTitle').textContent = `Honey, last ${fmtDur(now - cFrom).replace(/ 0[mh]$/, '')}`;
 	$('#ovHoneyNote').textContent = r24.length ? `${r24.length} readings` : '';
-	lineChart($('#ovHoneyChart'), r24, { color: 'var(--honey)', from: cFrom, to: now, label: 'Honey', gap: 900 });
+	lineChart($('#ovHoneyChart'), r24, { color: 'var(--honey)', from: cFrom, to: now, label: 'Honey', gap: 900, agg: 'last' });
 
 	// planters
 	const p = store.config.Planters || {};
@@ -738,9 +818,9 @@ function renderGraphs() {
 		tipFn: (b) => `${fmtDayClock(b.t)}–${fmtClock(b.t + 3600)}<br><b>${fmtNum(b.v)} honey</b><br><span class="muted">${b.mins} min active</span>`
 	});
 	const { readings } = honeyGains(from, now);
-	lineChart($('#grHoney'), readings, { color: 'var(--honey)', from, to: now, label: 'Honey', gap: 900 });
+	lineChart($('#grHoney'), readings, { color: 'var(--honey)', from, to: now, label: 'Honey', gap: 900, agg: 'last' });
 	const bp = samplesIn(from, now).filter((s) => s.bp !== null).map((s) => [s.t, s.bp]);
-	lineChart($('#grBackpack'), bp, { from, to: now, zero: true, max: 100, yFmt: (v) => `${Math.round(v)}%`, label: 'Backpack', area: true, gap: 180 });
+	lineChart($('#grBackpack'), bp, { from, to: now, zero: true, max: 100, yFmt: (v) => `${Math.round(v)}%`, label: 'Backpack', area: true, gap: 180, band: true });
 
 	// buffs: one small chart per buff that was active in the range
 	const smp = samplesIn(from, now);

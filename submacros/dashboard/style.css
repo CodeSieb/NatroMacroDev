@@ -343,3 +343,14 @@ input[type=file] { font: inherit; color: var(--text-2); max-width: 100%; }
 	.stat dd { text-align: left; margin-bottom: 3px; }
 	.hello-actions { display: none; }
 }
+/* charts */
+.gridline { stroke-dasharray: 2 4; }
+.chart text.chart-val { fill: var(--text); font-weight: 600; font-size: 11px; }
+.chart .bar { transition: opacity 0.15s; }
+.chart g.hover .bar { opacity: 0.8; }
+/* sidebar column always reaches the bottom of the page */
+.app { background: linear-gradient(90deg, var(--surface) 0 239px, var(--border) 239px 240px, transparent 240px); }
+.side-closed .app { background: none; }
+.side { height: 100dvh; }
+@supports not (height: 100dvh) { .side { height: 100vh; } }
+@media (max-width: 860px) { .app { background: none; } .side { top: 0; bottom: 0; height: auto; } }
