@@ -1039,7 +1039,7 @@ CreateHoneyBitmap(honey := 1, backpack := 1)
 nm_command(command)
 {
 	global commandPrefix, MacroState, planters, timers, settings, blender, shrine, priorityListNumeric
-	static ssmode := "All"
+	static ssmode := "All", clipPID := 0
 	, defaultPriorityList := ["Night", "Mondo", "Planter", "Bugrun", "Collect", "QuestRotate", "Boost", "GoGather"]
 
 	id := command.id, params := [], user_id := command.user_id
@@ -2199,6 +2199,39 @@ nm_command(command)
 		Send (options := Trim(SubStr(command.content, InStr(command.content, name)+StrLen(name))))
 		discord.SendEmbed('Used ``````ahk\nSend \"' StrReplace(options, '"', '\"') '\"``````', 5066239, , , , id)
 
+
+		case "clip":
+		seconds := (params[2] = "") ? 30 : params[2]
+		if !((seconds ~= "^\d+$") && (seconds >= 5) && (seconds <= 120))
+		{
+			discord.SendEmbed("Clip length must be 5 to 120 seconds!\nYou entered ``" params[2] "``.", 16711731, , , , id)
+		}
+		else if !WinExist("Roblox ahk_exe RobloxPlayerBeta.exe")
+		{
+			discord.SendEmbed("No Roblox window found!", 16711731, , , , id)
+		}
+		else if (clipPID && ProcessExist(clipPID))
+		{
+			discord.SendEmbed("A clip is already being recorded!", 16711731, , , , id)
+		}
+		else
+		{
+			try
+			{
+				Run 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' A_ScriptDir '\Clip.ps1" -Seconds ' seconds ' -ReplyId "' id '" -UserId "' user_id '" -Dir "' A_WorkingDir '"', A_WorkingDir, "Hide", &clipPID
+				discord.SendEmbed("Recording a " seconds " second clip of Roblox...", 5066239, , , , id)
+			}
+			catch as e
+			{
+				discord.SendEmbed("Could not start recording!", 16711731, , , , id)
+			}
+		}
+
+		case "clipinfo":
+		discord.SendEmbed(Trim(SubStr(command.content, InStr(command.content, name)+StrLen(name))), 5066239, , , , id)
+
+		case "clipfailed":
+		discord.SendEmbed("Clip failed: " Trim(SubStr(command.content, InStr(command.content, name)+StrLen(name))), 16711731, , , , id)
 
 		case "upload":
 		discord.SendFile(Trim(SubStr(command.content, InStr(command.content, name)+StrLen(name))), id)

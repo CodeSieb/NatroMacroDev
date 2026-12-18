@@ -64,6 +64,8 @@ $commands = @(
 	@{ name = 'pause'; description = 'Pause or unpause the macro' },
 	@{ name = 'restart'; description = 'Stop the macro and start it again' },
 	@{ name = 'screenshot'; description = 'Take a screenshot' },
+	@{ name = 'clip'; description = 'Record a 5-120 second clip of the Roblox window'; options = @(
+		@{ type = 4; name = 'seconds'; description = 'Length in seconds (default 30)'; min_value = 5; max_value = 120 }) },
 	@{ name = 'closeroblox'; description = 'Close the Roblox window' },
 	@{ name = 'logs'; description = 'Upload the current debug log file' },
 	@{ name = 'timers'; description = 'Show the collect timers' },
@@ -108,6 +110,11 @@ function Convert-Interaction($data) {
 		'pause' { return @(@{ text = 'pause' }) }
 		'restart' { return @(@{ text = 'stop' }, @{ text = 'start'; delay = 20 }) }
 		'screenshot' { return @(@{ text = 'ss' }) }
+		'clip' {
+			$seconds = Get-Option $opts 'seconds'
+			if ($null -eq $seconds) { $seconds = 30 }
+			return @(@{ text = "clip $seconds" })
+		}
 		'closeroblox' { return @(@{ text = 'close Roblox ahk_exe RobloxPlayerBeta.exe' }) }
 		'logs' { return @(@{ text = 'log' }) }
 		'timers' { return @(@{ text = 'timers' }) }
