@@ -196,3 +196,14 @@ main { padding: 0 28px 40px; min-width: 0; }
 .alert-kinds { display: grid; grid-template-columns: 1fr 1fr; margin: 6px 0 4px 22px; }
 .alert-kinds.off { opacity: 0.45; pointer-events: none; }
 @media (max-width: 860px) { .now { grid-template-columns: 1fr; } .alert-kinds { grid-template-columns: 1fr; } }
+
+/* quests */
+.quests { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.quest { border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; }
+.quest-head { display: flex; gap: 6px; align-items: baseline; justify-content: space-between; }
+.quest .meta { font-size: 12px; color: var(--text-2); margin: 2px 0 6px; }
+.quest ul { list-style: none; margin: 0; padding: 0; }
+.quest li { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; font-size: 13px; }
+.quest li .tag { font-size: 11px; padding: 0 6px; border-radius: 8px; background: var(--surface-2); color: var(--text-2); white-space: nowrap; }
+.quest li.done .tag { color: var(--good); }
+.quest li.done span:first-child { color: var(--text-2); text-decoration: line-through; }

@@ -600,7 +600,31 @@ function renderOverviewSlow() {
 
 	const g = store.config.Gather || {};
 	const fields = Object.keys(g).filter((k) => /^FieldName\d$/.test(k)).sort().map((k) => g[k]).filter((f) => f && f !== 'None');
+	renderQuests();
 	$('#ovFields').innerHTML = fields.length ? fields.map((f) => `<li>${esc(f)}</li>`).join('') : '<li class="muted">None set</li>';
+}
+
+const QUEST_GIVERS = [['Polar', 'Polar Bear'], ['Honey', 'Honey Bee'], ['Black', 'Black Bear'], ['Brown', 'Brown Bear'], ['Bucko', 'Bucko Bee'], ['Riley', 'Riley Bee']];
+function renderQuests() {
+	const q = store.config.Quests || {};
+	const cards = [];
+	for (const [key, name] of QUEST_GIVERS) {
+		const on = q[`${key}QuestCheck`] === '1';
+		const progress = q[`${key}QuestProgress`] || 'Unknown';
+		if (!on && progress === 'Unknown') continue;
+		const lines = progress.split('|');
+		const title = lines.length > 1 ? lines.shift() : '';
+		const steps = lines.map((l) => {
+			const state = /: Complete$/.test(l) ? 'done' : /: Incomplete$/.test(l) ? 'todo' : 'unknown';
+			const text = l.replace(/: (Complete|Incomplete|Unknown)$/, '');
+			const label = { done: 'Done', todo: 'In progress', unknown: 'Unknown' }[state];
+			return `<li class="${state}"><span>${esc(text)}</span><span class="tag">${label}</span></li>`;
+		});
+		const done = lines.filter((l) => /: Complete$/.test(l)).length;
+		cards.push(`<div class="quest"><div class="quest-head"><b>${esc(name)}</b>${on ? '' : ' <span class="muted small">(turned off)</span>'}<span class="muted small">${done}/${lines.length}</span></div>
+			${title ? `<div class="meta">${esc(title)}</div>` : ''}<ul>${steps.join('')}</ul></div>`);
+	}
+	$('#ovQuests').innerHTML = cards.length ? cards.join('') : '<div class="empty">No quests to show. Turn on quests in Natro\'s Quests tab, and the macro reads their progress while it runs.</div>';
 }
 
 function renderAnalytics() {

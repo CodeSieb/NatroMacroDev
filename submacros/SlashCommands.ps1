@@ -69,6 +69,7 @@ $commands = @(
 	@{ name = 'closeroblox'; description = 'Close the Roblox window' },
 	@{ name = 'logs'; description = 'Upload the current debug log file' },
 	@{ name = 'timers'; description = 'Show the collect timers' },
+	@{ name = 'quests'; description = 'Show your active quests and their progress' },
 	@{ name = 'help'; description = 'Show the macro command help' },
 	@{ name = 'ping'; description = 'Check that the macro bot is online' },
 	@{ name = 'shift'; description = 'Turn shift lock on or off'; options = @(
@@ -118,6 +119,7 @@ function Convert-Interaction($data) {
 		'closeroblox' { return @(@{ text = 'close Roblox ahk_exe RobloxPlayerBeta.exe' }) }
 		'logs' { return @(@{ text = 'log' }) }
 		'timers' { return @(@{ text = 'timers' }) }
+		'quests' { return @(@{ text = 'quests' }) }
 		'help' { return @(@{ text = 'help' }) }
 		'shift' { return @(@{ text = 'shiftlock ' + (Get-Option $opts 'state') }) }
 		'rejoin' {

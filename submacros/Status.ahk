@@ -2200,6 +2200,30 @@ nm_command(command)
 		discord.SendEmbed('Used ``````ahk\nSend \"' StrReplace(options, '"', '\"') '\"``````', 5066239, , , , id)
 
 
+		case "quests","quest":
+		msg := ""
+		for giver in [["Polar", "Polar Bear"], ["Honey", "Honey Bee"], ["Black", "Black Bear"], ["Brown", "Brown Bear"], ["Bucko", "Bucko Bee"], ["Riley", "Riley Bee"]]
+		{
+			enabled := IniRead("settings\nm_config.ini", "Quests", giver[1] "QuestCheck", 0)
+			progress := IniRead("settings\nm_config.ini", "Quests", giver[1] "QuestProgress", "Unknown")
+			if (!enabled && ((progress = "Unknown") || (progress = "")))
+				continue
+			msg .= "**" giver[2] "**" ((enabled = 1) ? "" : " (turned off)") "\n"
+			lines := StrSplit(StrReplace(StrReplace(progress, "\", "/"), '"', "'"), "|")
+			for i, line in lines
+			{
+				if ((i = 1) && (lines.Length > 1)) ; first line is the quest name
+					msg .= "*" line "*\n"
+				else
+					msg .= (InStr(line, ": Complete") ? ":white_check_mark: " : InStr(line, ": Incomplete") ? ":hourglass: " : ":grey_question: ") line "\n"
+			}
+			msg .= "\n"
+		}
+		if (msg = "")
+			discord.SendEmbed("No quests to show.\nTurn on quests in the Quests tab. The macro reads their progress from the quest log while it runs.", 5066239, , , , id)
+		else
+			discord.SendEmbed(msg "-# Progress from the last time the macro read the quest log", 5066239, , , , id)
+
 		case "clip":
 		seconds := (params[2] = "") ? 30 : params[2]
 		if !((seconds ~= "^\d+$") && (seconds >= 5) && (seconds <= 120))
