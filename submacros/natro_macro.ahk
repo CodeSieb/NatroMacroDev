@@ -11365,7 +11365,8 @@ nm_CheckBuildUpdate(manual := 0){
 	try AsyncHttpRequest("GET", "https://api.github.com/repos/" BuildRepo "/commits/" BuildBranch, nm_BuildUpdateHandler.Bind(manual)
 		, Map("accept", "application/vnd.github+json", "X-GitHub-Api-Version", "2022-11-28"))
 	catch
-		manual && MsgBox("Could not check for updates!", "Natro Macro Update", 0x40010 " T30")
+		if manual
+			MsgBox("Could not check for updates!", "Natro Macro Update", 0x40010 " T30")
 }
 nm_BuildUpdateHandler(manual, req){
 	global BuildRepo, BuildBranch, IgnoreBuildSHA, MacroState
@@ -11373,7 +11374,8 @@ nm_BuildUpdateHandler(manual, req){
 	if (req.readyState != 4)
 		return
 	if (req.status != 200) {
-		manual && MsgBox("Could not check for updates! (GitHub answered " req.status ")", "Natro Macro Update", 0x40010 " T30")
+		if manual
+			MsgBox("Could not check for updates! (GitHub answered " req.status ")", "Natro Macro Update", 0x40010 " T30")
 		return
 	}
 	try {
@@ -11384,17 +11386,20 @@ nm_BuildUpdateHandler(manual, req){
 	try installed := Trim(FileRead("settings\build_sha.txt"), " `t`r`n")
 	if (installed = "") { ; first start of a downloaded build: assume it is the newest one
 		try FileAppend sha, "settings\build_sha.txt"
-		manual && MsgBox("You have the latest version of the " BuildBranch " build.", "Natro Macro Update", 0x40040 " T30")
+		if manual
+			MsgBox("You have the latest version of the " BuildBranch " build.", "Natro Macro Update", 0x40040 " T30")
 		return
 	}
 	if (installed = sha) {
-		manual && MsgBox("You have the latest version of the " BuildBranch " build.", "Natro Macro Update", 0x40040 " T30")
+		if manual
+			MsgBox("You have the latest version of the " BuildBranch " build.", "Natro Macro Update", 0x40040 " T30")
 		return
 	}
 	if (!manual && (sha = IgnoreBuildSHA))
 		return
 	if MacroState {
-		manual && MsgBox("Stop the macro before updating.", "Natro Macro Update", 0x40010 " T30")
+		if manual
+			MsgBox("Stop the macro before updating.", "Natro Macro Update", 0x40010 " T30")
 		return
 	}
 	title := "A new version of your Natro build (" BuildBranch ") is available!`n`nLatest change: " message "`n`n"
