@@ -18422,6 +18422,12 @@ nm_GoGather(){
 	} else {
 		nm_Reset()
 	}
+	;gathering here failed right away last time (e.g. killed by the Werewolf on the way): use the next field for a while
+	if ((fieldOverrideReason = "None") && nm_FieldSkip(FieldName)) {
+		nm_setStatus("Skipping", FieldName " for now, gathering there failed last time")
+		nm_currentFieldDown()
+		return
+	}
 	nm_setStatus("Traveling", FieldName)
 	;go to field
 	nm_gotoField(FieldName)
@@ -18637,6 +18643,9 @@ nm_GoGather(){
 	gatherDuration := DurationFromSeconds(nowUnix()-gatherStart, "mm:ss")
 	nm_setStatus("Gathering", "Ended`nTime " gatherDuration " - " (interruptReason ? (InStr(interruptReason, "Backpack exceeds") ? "Bag Limit" : interruptReason) : "Time Limit") " - Return: " FieldReturnType)
 
+	;ended by Inactive Honey within 2.5 minutes: most likely it never got to the field (e.g. killed by the Werewolf on the way)
+	if (((interruptReason = "Inactive Honey") || (interruptReason = "You Died!")) && ((nowUnix()-gatherStart) < 150) && (fieldOverrideReason = "None"))
+		nm_FieldSkip(FieldName, 1200)
 	if(GatherStartTime) {
 		TotalGatherTime:=TotalGatherTime+(nowUnix()-GatherStartTime)
 		SessionGatherTime:=SessionGatherTime+(nowUnix()-GatherStartTime)
@@ -22352,6 +22361,26 @@ nm_PathVars(){
 	}
 	'
 	)
+}
+;fields left out of the rotation for a while because gathering there failed right away.
+;nm_FieldSkip(field, seconds) marks one, nm_FieldSkip(field) returns 1 if it should be skipped now
+;(never when every other gather slot is skipped too, so the macro always has somewhere to gather)
+nm_FieldSkip(field, seconds := 0){
+	global MaxGatherFields, MainGui
+	static skipUntil := Map()
+	if seconds {
+		skipUntil[field] := nowUnix() + seconds
+		nm_setStatus("Warning", "Could not gather at " field " (died on the way?), skipping it for " seconds//60 " minutes")
+		return 1
+	}
+	if (skipUntil.Get(field, 0) <= nowUnix())
+		return 0
+	Loop MaxGatherFields {
+		f := MainGui["FieldName" A_Index].Text
+		if ((f != "None") && (f != field) && (skipUntil.Get(f, 0) <= nowUnix()))
+			return 1
+	}
+	return 0
 }
 ;1 if the "Make Honey" prompt of the hive is showing, so the character is standing at its hive
 nm_AtHive(){
