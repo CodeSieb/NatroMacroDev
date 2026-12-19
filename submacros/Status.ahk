@@ -442,6 +442,7 @@ settings["FieldDriftCheck4"] := {enum: 401, type: "int", section: "Gather", rege
 settings["FieldDriftCheck5"] := {enum: 402, type: "int", section: "Gather", regex: "i)^(0|1)$"}
 settings["FieldDriftCheck6"] := {enum: 403, type: "int", section: "Gather", regex: "i)^(0|1)$"}
 settings["FieldDriftCheck7"] := {enum: 404, type: "int", section: "Gather", regex: "i)^(0|1)$"}
+settings["AutoQuestLoop"] := {enum: 405, type: "int", section: "Quests", regex: "i)^(0|1)$"}
 settings["ClockCheck"] := {enum: 101, type: "int", section: "Collect", regex: "i)^(0|1)$"}
 settings["LastClock"] := {enum: 102, type: "int", section: "Collect", regex: "i)^\d{1,10}$"}
 settings["MondoBuffCheck"] := {enum: 103, type: "int", section: "Collect", regex: "i)^(0|1)$"}

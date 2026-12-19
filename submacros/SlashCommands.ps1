@@ -70,6 +70,7 @@ $commands = @(
 	@{ name = 'logs'; description = 'Upload the current debug log file' },
 	@{ name = 'timers'; description = 'Show the collect timers' },
 	@{ name = 'quests'; description = 'Show your active quests and their progress' },
+	@{ name = 'questloop'; description = 'Turn the auto quest loop on or off'; options = @(@{ type = 3; name = 'state'; description = 'on or off'; required = $true; choices = @(@{ name = 'on'; value = '1' }, @{ name = 'off'; value = '0' }) }) },
 	@{ name = 'questfields'; description = 'Screenshot your quests and set the gather fields they need (stop the macro first)' },
 	@{ name = 'report'; description = 'Show a report of this session' },
 	@{ name = 'reset'; description = 'Reset your character (pause or stop the macro first)' },
@@ -131,6 +132,7 @@ function Convert-Interaction($data) {
 		'logs' { return @(@{ text = 'log' }) }
 		'timers' { return @(@{ text = 'timers' }) }
 		'quests' { return @(@{ text = 'quests' }) }
+		'questloop' { return @(@{ text = 'set AutoQuestLoop ' + (Get-Option $opts 'state') }) }
 		'questfields' { return @(@{ text = 'questfields' }) }
 		'report' { return @(@{ text = 'report' }) }
 		'reset' { return @(@{ text = 'reset' }) }

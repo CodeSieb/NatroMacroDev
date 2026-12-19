@@ -720,6 +720,8 @@ function renderOverviewSlow() {
 const QUEST_GIVERS = [['Polar', 'Polar Bear'], ['Honey', 'Honey Bee'], ['Black', 'Black Bear'], ['Brown', 'Brown Bear'], ['Bucko', 'Bucko Bee'], ['Riley', 'Riley Bee']];
 function renderQuests() {
 	const q = store.config.Quests || {};
+	const loop = $('#ovQuestLoop');
+	if (loop && document.activeElement !== loop) loop.checked = q.AutoQuestLoop === '1';
 	const cards = [];
 	for (const [key, name] of QUEST_GIVERS) {
 		const on = q[`${key}QuestCheck`] === '1';
@@ -1096,6 +1098,10 @@ document.addEventListener('click', (e) => {
 	setTimeout(() => { b.disabled = false; }, 1500);
 	const cmd = b.dataset.cmd;
 	runCmd(cmd, b.dataset.out || null, { onDone: (items) => { if (/^clip/.test(cmd) && items.some((it) => it.type === 'video')) loadClips(); if (/^(planter|questfields?)\b/.test(cmd)) setTimeout(loadConfig, 1500); } });
+});
+$('#ovQuestLoop')?.addEventListener('change', (e) => {
+	runCmd(`set AutoQuestLoop ${e.target.checked ? 1 : 0}`, '#ovQuestReply', { onDone: () => setTimeout(loadConfig, 1000) });
+	e.target.blur();
 });
 // show the last Set fields from quests run (also when it is still running) after a reload or on another device
 let questFieldsShown = '';

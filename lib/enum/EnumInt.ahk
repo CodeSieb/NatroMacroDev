@@ -402,4 +402,5 @@
 	, "FieldDriftCheck5"
 	, "FieldDriftCheck6"
 	, "FieldDriftCheck7"
+	, "AutoQuestLoop"
 ]

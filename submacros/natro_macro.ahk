@@ -822,7 +822,8 @@ nm_importConfig()
 		, "BuckoQuestProgress", "Unknown"
 		, "RileyQuestCheck", 0
 		, "RileyQuestGatherInterruptCheck", 1
-		, "RileyQuestProgress", "Unknown")
+		, "RileyQuestProgress", "Unknown"
+		, "AutoQuestLoop", 0)
 
 	config["Planters"] := Map("LastComfortingField", "None"
 		, "LastRefreshingField", "None"
@@ -3314,6 +3315,8 @@ MainGui.Add("Text", "x8 y51 w145 h78 vPolarQuestProgress", StrReplace(PolarQuest
 
 (GuiCtrl := MainGui.Add("CheckBox", "x80 y131 vHoneyQuestCheck Disabled Checked" HoneyQuestCheck, "Enable")).Section := "Quests", GuiCtrl.OnEvent("Click", nm_saveConfig)
 MainGui.Add("Text", "x8 y145 w143 h20 vHoneyQuestProgress", StrReplace(HoneyQuestProgress, "|", "`n"))
+(GuiCtrl := MainGui.Add("CheckBox", "x8 y165 vAutoQuestLoop Disabled Checked" AutoQuestLoop, "Auto Quest Loop")).Section := "Quests", GuiCtrl.OnEvent("Click", nm_saveConfig)
+MainGui.Add("Button", "x110 y165 w10 h15 vAutoQuestLoopHelp Disabled", "?").OnEvent("Click", nm_AutoQuestLoopHelp)
 
 MainGui.Add("Text", "x8 y184 +BackgroundTrans", "Gather Limit:")
 MainGui.Add("Text", "x+4 y183 w36 h16 0x201 +Center")
@@ -3997,6 +4000,8 @@ nm_TabBoostUnLock(){
 }
 nm_TabQuestsLock(){
 	global
+	MainGui["AutoQuestLoop"].Enabled := 0
+	MainGui["AutoQuestLoopHelp"].Enabled := 0
 	MainGui["PolarQuestCheck"].Enabled := 0
 	MainGui["PolarQuestGatherInterruptCheck"].Enabled := 0
 	MainGui["BuckoQuestCheck"].Enabled := 0
@@ -4013,6 +4018,8 @@ nm_TabQuestsLock(){
 }
 nm_TabQuestsUnLock(){
 	global
+	MainGui["AutoQuestLoop"].Enabled := 1
+	MainGui["AutoQuestLoopHelp"].Enabled := 1
 	MainGui["PolarQuestCheck"].Enabled := 1
 	MainGui["PolarQuestGatherInterruptCheck"].Enabled := 1
 	MainGui["BuckoQuestCheck"].Enabled := 1
@@ -4298,6 +4305,18 @@ nm_TabMiscUnLock(){
 }
 
 ;update config
+nm_AutoQuestLoopHelp(*){
+	MsgBox "
+	(
+	DESCRIPTION:
+	While the macro runs, it reads your whole quest log every 10 minutes (it can read the new Roblox UI).
+	When every task of a quest is done, it walks to that quest giver (Polar, Black, Brown, Bucko or Riley Bee) to hand it in and take the next quest.
+	Then it sets your gather fields to the fields your quests still need, like Set fields from quests on the dashboard.
+
+	The quest givers above (Polar Bear, Black Bear and so on) are not used while this is on.
+	Kill tasks are not done by this loop: turn on Bug Run in the Collect/Kill tab for those.
+	)", "Auto Quest Loop", 0x40000
+}
 nm_saveConfig(GuiCtrl, *){
 	global
 	switch GuiCtrl.Type, 0 {
@@ -11726,89 +11745,170 @@ nm_QuestFields(){
 	Sleep 1000
 	nm_setStatus("Quests", "Reading the quest log")
 
-	;read the whole quest log with OCR, page by page from the top
-	path := "", pages := "", last := ""
-	try {
-		nm_OpenMenu("questlog")
-		Sleep 500
+	;read the whole quest log, with a screenshot of the top
+	path := A_WorkingDir "\settings\clips\quests.png", lines := []
+	try lines := nm_ReadQuestLog(hwnd, path)
+	if !FileExist(path)
+		path := ""
+	r := nm_QuestNeeds(nm_ParseQuestLog(lines))
+	if r.fields.Length {
+		nm_SetGatherFields(r.fields)
+		list := ""
+		for i, f in r.fields
+			list .= ((i = 1) ? "" : ", ") f
+		text := "**Gather fields set to:** " list "\nPress Start (or use /start) to go.\n\n**Still needed:**" r.need
+		nm_setStatus("Quests", "Gather fields set to " list)
+	}
+	else {
+		text := "No quest needs a specific field right now, so your gather fields were not changed." (lines.Length ? "" : "\nCould not read the quest log.")
+		nm_setStatus("Quests", "No quest fields found")
+	}
+	if (path != "")
+		nm_QuestFieldsReply(id, user_id, "upload " path)
+	nm_QuestFieldsReply(id, user_id, "questfieldsdone " text)
+}
+;reads the whole quest log with OCR, page by page from the top, and returns its text lines.
+;shot: file for a screenshot of the Roblox window with the top of the quest log
+nm_ReadQuestLog(hwnd, shot := ""){
+	global windowX, windowY, windowWidth, windowHeight, OCREngine
+	lines := [], last := ""
+	nm_OpenMenu("questlog")
+	Sleep 500
+	GetRobloxClientPos(hwnd)
+	offsetY := GetYOffset(hwnd)
+	Loop 40 {
+		MouseMove windowX+150, windowY+offsetY+300, 5
+		SendInput "{WheelUp}"
+		Sleep 25
+	}
+	Sleep 700
+	Loop 25 {
 		GetRobloxClientPos(hwnd)
-		offsetY := GetYOffset(hwnd)
-		Loop 40 {
-			MouseMove windowX+150, windowY+offsetY+300, 5
-			SendInput "{WheelUp}"
-			Sleep 25
+		if ((A_Index = 1) && (shot != "")) {
+			pBM := Gdip_BitmapFromScreen(windowX "|" windowY "|" windowWidth "|" windowHeight)
+			SplitPath shot, , &dir
+			DirCreate dir
+			Gdip_SaveBitmapToFile(pBM, shot), Gdip_DisposeImage(pBM)
 		}
-		Sleep 700
-		Loop 25 {
-			GetRobloxClientPos(hwnd)
-			if (A_Index = 1) { ;screenshot of the top of the quest log
-				pBM := Gdip_BitmapFromScreen(windowX "|" windowY "|" windowWidth "|" windowHeight)
-				DirCreate "settings\clips"
-				path := A_WorkingDir "\settings\clips\quests.png"
-				Gdip_SaveBitmapToFile(pBM, path), Gdip_DisposeImage(pBM)
-			}
-			h := Max(300, windowHeight-offsetY-120)
-			pBM := Gdip_BitmapFromScreen(windowX "|" windowY+offsetY+70 "|310|" h)
-			pBig := Gdip_ResizeBitmap(pBM, 930, h*3, 7) ;the quest text is small, OCR reads it much better 3x bigger
-			text := ""
-			try {
-				result := OCREngine.ReadFromGpBitmap(pBig)
-				for line in result.Lines
-					text .= line.Text " "
-			}
-			Gdip_DisposeImage(pBM), Gdip_DisposeImage(pBig)
-			if (text = last) ;the end of the quest log
-				break
-			pages .= text " ", last := text
-			MouseMove windowX+150, windowY+offsetY+300, 5
-			Loop 3 {
-				SendInput "{WheelDown}"
-				Sleep 50
-			}
-			Sleep 600
+		h := Max(300, windowHeight-offsetY-120)
+		pBM := Gdip_BitmapFromScreen(windowX "|" windowY+offsetY+70 "|310|" h)
+		pBig := Gdip_ResizeBitmap(pBM, 930, h*3, 7) ;the quest text is small, OCR reads it much better 3x bigger
+		page := [], text := ""
+		try {
+			result := OCREngine.ReadFromGpBitmap(pBig)
+			for line in result.Lines
+				page.Push(line.Text), text .= line.Text "`n"
 		}
+		Gdip_DisposeImage(pBM), Gdip_DisposeImage(pBig)
+		if (text = last) ;the end of the quest log
+			break
+		last := text
+		for l in page
+			lines.Push(l)
+		MouseMove windowX+150, windowY+offsetY+300, 5
+		Loop 3 {
+			SendInput "{WheelDown}"
+			Sleep 50
+		}
+		Sleep 600
 	}
 	try nm_OpenMenu()
-
-	;fields the quests still need, in quest log order. Every quest line ends with its progress (a/b or Complete),
-	;so the text before each progress is one quest line. Letters are compared without spaces and with the usual
-	;OCR mix-ups (0/o, 1/l, 5/s) fixed, so wrapped lines and small reading errors still match.
-	static names := ["Pine Tree","Blue Flower","Mountain Top","Bamboo","Cactus","Clover","Coconut","Dandelion","Mushroom","Pepper","Pineapple","Pumpkin","Rose","Spider","Strawberry","Stump","Sunflower"]
-	fields := [], seen := Map(), need := "", needSeen := Map(), colors := Map()
-	pos := 1, start := 1
-	while (pos := RegExMatch(pages, "i)(\d[\d.,]*)\s*/\s*(\d[\d.,]*)|Compl[eo]te", &m, pos)) {
-		desc := SubStr(pages, start, pos - start)
-		pos += m.Len, start := pos
-		norm := RegExReplace(StrReplace(StrReplace(StrReplace(StrLower(desc), "0", "o"), "1", "l"), "5", "s"), "[^a-z]")
-		if (p := InStr(norm, "collect", , -1)) ;only this quest line, not a quest title above it
-			norm := SubStr(norm, p)
-		if ((m[1] = "") || !InStr(norm, "pollen"))
+	return lines
+}
+;letters only, lower case, with the usual OCR mix-ups (0/o, 1/l, 5/s) fixed
+nm_QuestNorm(str) => RegExReplace(StrReplace(StrReplace(StrReplace(StrLower(str), "0", "o"), "1", "l"), "5", "s"), "[^a-z]")
+;groups quest log lines into quests: [{title, giver, done, items: [{text, cur, total, done}]}]
+;a title is a line without numbers that comes right after the progress of the previous quest line and isn't a task
+nm_ParseQuestLog(lines){
+	global PolarBear, BlackBear, BuckoBee, RileyBee
+	static givers := [["polarbear", "Polar"], ["blackbear", "Black"], ["brownbear", "Brown"], ["bucko", "Bucko"], ["riley", "Riley"]]
+	quests := [], byTitle := Map(), q := "", fresh := 1
+	for line in lines {
+		line := Trim(line)
+		if (line = "")
 			continue
-		cur := RegExReplace(m[1], "\D"), total := RegExReplace(m[2], "\D")
-		if ((cur = "") || (total = "") || ((cur + 0) >= (total + 0)))
-			continue
-		f := ""
-		for n in names
-			if InStr(norm, RegExReplace(StrLower(n), "[^a-z]")) {
-				f := n
-				break
-			}
-		if (f = "") { ;colour pollen quest, handled below
-			for c in ["Red", "Blue", "White"]
-				if InStr(norm, StrLower(c) "pollen")
-					colors[c] := cur "/" total
+		if (fresh && !(line ~= "\d") && !(line ~= "i)^(Collect|Defeat|Kill|Use|Feed|Discover|Craft|Make|Gather|Get|Obtain|Earn|Hatch|Compl[eo]te|Field|Pollen|Patch|Forest)\b")) {
+			norm := nm_QuestNorm(line), giver := ""
+			for g in givers
+				if InStr(norm, g[1]) {
+					giver := g[2]
+					break
+				}
+			if (giver = "")
+				for g, quests_ in Map("Polar", PolarBear, "Black", BlackBear, "Bucko", BuckoBee, "Riley", RileyBee) {
+					for name in quests_
+						if (nm_QuestNorm(name) = norm) {
+							giver := g
+							break 2
+						}
+				}
+			q := {title: line, giver: giver, text: ""}
+			if byTitle.Has(norm) ;seen again further down: the later reading replaces it
+				quests[byTitle[norm]] := q
+			else
+				quests.Push(q), byTitle[norm] := quests.Length
+			fresh := 0
 			continue
 		}
-		if !needSeen.Has(f cur total)
-			need .= "\n" f ": " cur "/" total, needSeen[f cur total] := 1
-		if (!seen.Has(f) && (fields.Length < MaxGatherFields))
-			fields.Push(f), seen[f] := 1
+		if !IsObject(q)
+			quests.Push(q := {title: "", giver: "", text: ""})
+		q.text .= line " "
+		fresh := (line ~= "i)(\d[\d.,]*\s*/\s*\d[\d.,]*|Compl[eo]te)\W*$") ? 1 : 0
 	}
-	;colour pollen quests: any field of that colour counts, so only add one if none of the fields above has that colour.
-	;The added field is the one Natro also picks for that colour and your number of bees.
+	for q in quests {
+		q.items := [], seen := Map(), pos := 1, start := 1
+		while (pos := RegExMatch(q.text, "i)(\d[\d.,]*)\s*/\s*(\d[\d.,]*)|Compl[eo]te", &m, pos)) {
+			desc := SubStr(q.text, start, pos - start)
+			pos += m.Len, start := pos
+			norm := nm_QuestNorm(desc)
+			if (p := InStr(norm, "collect", , -1)) || (p := InStr(norm, "defeat", , -1))
+				norm := SubStr(norm, p)
+			if (norm = "")
+				continue
+			cur := RegExReplace(m[1], "\D"), total := RegExReplace(m[2], "\D")
+			done := (m[1] = "") || ((cur != "") && (total != "") && ((cur + 0) >= (total + 0)))
+			if seen.Has(norm total)
+				continue
+			seen[norm total] := 1
+			q.items.Push({text: norm, cur: cur, total: total, done: done})
+		}
+		q.done := (q.items.Length > 0)
+		for it in q.items
+			if !it.done
+				q.done := 0
+	}
+	return quests
+}
+;fields the quests still need, in quest log order: {fields: [...], need: "\n..." text for Discord}
+nm_QuestNeeds(quests){
+	global MaxGatherFields, FieldDefault, HiveBees
+	static names := ["Pine Tree","Blue Flower","Mountain Top","Bamboo","Cactus","Clover","Coconut","Dandelion","Mushroom","Pepper","Pineapple","Pumpkin","Rose","Spider","Strawberry","Stump","Sunflower"]
 	static colorFields := Map("Red", ["Mushroom", "Strawberry", "Rose", "Pepper"]
 		, "Blue", ["Blue Flower", "Bamboo", "Pine Tree"]
 		, "White", ["Sunflower", "Dandelion", "Spider", "Pineapple", "Pumpkin"])
+	fields := [], seen := Map(), need := "", colors := Map()
+	for q in quests
+		for it in q.items {
+			if (it.done || !InStr(it.text, "pollen"))
+				continue
+			f := ""
+			for n in names
+				if InStr(it.text, nm_QuestNorm(n)) {
+					f := n
+					break
+				}
+			if (f = "") { ;colour pollen quest, handled below
+				for c in ["Red", "Blue", "White"]
+					if InStr(it.text, StrLower(c) "pollen")
+						colors[c] := it.cur "/" it.total
+				continue
+			}
+			need .= "\n" f ": " it.cur "/" it.total
+			if (!seen.Has(f) && (fields.Length < MaxGatherFields))
+				fields.Push(f), seen[f] := 1
+		}
+	;colour pollen quests: any field of that colour counts, so only add one if none of the fields above has that colour.
+	;The added field is the one Natro also picks for that colour and your number of bees.
 	for c, prog in colors {
 		have := ""
 		for f in colorFields[c]
@@ -11830,29 +11930,66 @@ nm_QuestFields(){
 			need .= "\n" c " pollen " prog ": " f " (best " StrLower(c) " field for " HiveBees " bees)"
 		}
 	}
-
-	if fields.Length {
-		for i, f in fields {
-			MainGui["FieldName" i].Text := f
-			nm_FieldSelect(i, 1)
+	return {fields: fields, need: need}
+}
+;puts these fields in the gather slots (with their saved field defaults) and clears the slots after them.
+;Returns 0 when the slots already hold exactly these fields, so the rotation isn't restarted for nothing
+nm_SetGatherFields(fields){
+	global MaxGatherFields, MainGui
+	same := 1
+	Loop MaxGatherFields
+		if (((A_Index <= fields.Length) ? fields[A_Index] : "None") != MainGui["FieldName" A_Index].Text)
+			same := 0
+	if same
+		return 0
+	for i, f in fields {
+		MainGui["FieldName" i].Text := f
+		nm_FieldSelect(i, 1)
+	}
+	if (fields.Length < MaxGatherFields) {
+		MainGui["FieldName" (fields.Length + 1)].Text := "None"
+		nm_FieldSelect(fields.Length + 1, 1)
+	}
+	return 1
+}
+;auto quest loop (Quests tab): while the macro runs, read the quest log every 10 minutes, walk to the quest giver of every
+;finished quest to hand it in and take the next one, then set the gather fields to what the quests need
+nm_AutoQuestLoop(){
+	global QuestGatherField
+	static lastRead := 0, lastVisit := Map()
+	if ((nowUnix() - lastRead) < 600)
+		return
+	lastRead := nowUnix()
+	if !(hwnd := GetRobloxHWND())
+		return
+	nm_setStatus("Quests", "Reading the quest log")
+	lines := []
+	try lines := nm_ReadQuestLog(hwnd)
+	quests := nm_ParseQuestLog(lines)
+	turnedIn := 0
+	for q in quests {
+		;Black and Brown Bear give a new quest only once an hour
+		wait := ((q.giver = "Black") || (q.giver = "Brown")) ? 3600 : 900
+		if (q.done && (q.giver != "") && ((nowUnix() - lastVisit.Get(q.giver, 0)) > wait)) {
+			lastVisit[q.giver] := nowUnix()
+			nm_setStatus("Quests", "Handing in " q.title)
+			nm_gotoQuestgiver(q.giver)
+			turnedIn++
 		}
-		if (fields.Length < MaxGatherFields) {
-			MainGui["FieldName" (fields.Length + 1)].Text := "None"
-			nm_FieldSelect(fields.Length + 1, 1)
-		}
-		list := ""
-		for i, f in fields
-			list .= ((i = 1) ? "" : ", ") f
-		text := "**Gather fields set to:** " list "\nPress Start (or use /start) to go.\n\n**Still needed:**" need
+	}
+	if turnedIn {
+		try lines := nm_ReadQuestLog(GetRobloxHWND())
+		quests := nm_ParseQuestLog(lines)
+	}
+	QuestGatherField := "None"
+	r := nm_QuestNeeds(quests)
+	if !r.fields.Length
+		return nm_setStatus("Quests", "No quest fields found")
+	list := ""
+	for i, f in r.fields
+		list .= ((i = 1) ? "" : ", ") f
+	if nm_SetGatherFields(r.fields)
 		nm_setStatus("Quests", "Gather fields set to " list)
-	}
-	else {
-		text := "No quest needs a specific field right now, so your gather fields were not changed." ((pages = "") ? "\nCould not read the quest log." : "")
-		nm_setStatus("Quests", "No quest fields found")
-	}
-	if (path != "")
-		nm_QuestFieldsReply(id, user_id, "upload " path)
-	nm_QuestFieldsReply(id, user_id, "questfieldsdone " text)
 }
 nm_RemoteHelpLog(*){
 	SetTimer(nm_SaveHelpLogForDashboard, -50)
@@ -20370,8 +20507,13 @@ nm_ImageSearch_questSearch(&outX, &outY, x1, y1, x2, y2, questName) {
 }
 
 nm_QuestRotate(){
-	global QuestGatherField, RotateQuest, BlackQuestCheck, BlackQuestComplete, LastBlackQuest, BrownQuestCheck, BuckoQuestCheck, BuckoQuestComplete, RileyQuestCheck, RileyQuestComplete, HoneyQuestCheck, PolarQuestCheck, GatherFieldBoostedStart, LastGlitter, MondoBuffCheck, PMondoGuid, LastGuid, MondoAction, LastMondoBuff, bitmaps
+	global AutoQuestLoop, QuestGatherField, RotateQuest, BlackQuestCheck, BlackQuestComplete, LastBlackQuest, BrownQuestCheck, BuckoQuestCheck, BuckoQuestComplete, RileyQuestCheck, RileyQuestComplete, HoneyQuestCheck, PolarQuestCheck, GatherFieldBoostedStart, LastGlitter, MondoBuffCheck, PMondoGuid, LastGuid, MondoAction, LastMondoBuff, bitmaps
 
+	if AutoQuestLoop { ;reads the quest log with OCR and hands in finished quests itself, instead of the quest givers below
+		if !(nm_NightInterrupt() || nm_MondoInterrupt() || nm_GatherBoostInterrupt())
+			nm_AutoQuestLoop()
+		return
+	}
 	if ((BlackQuestCheck=0) && (BrownQuestCheck=0) && (BuckoQuestCheck=0) && (RileyQuestCheck=0) && (HoneyQuestCheck=0) && (PolarQuestCheck=0))
 		return
 	if (nm_NightInterrupt() || nm_MondoInterrupt() || nm_GatherBoostInterrupt())
