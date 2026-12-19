@@ -11750,7 +11750,9 @@ nm_QuestFields(){
 	try lines := nm_ReadQuestLog(hwnd, path)
 	if !FileExist(path)
 		path := ""
-	r := nm_QuestNeeds(nm_ParseQuestLog(lines))
+	quests := nm_ParseQuestLog(lines)
+	nm_QuestState("Read by Set fields from quests", quests)
+	r := nm_QuestNeeds(quests)
 	if r.fields.Length {
 		nm_SetGatherFields(r.fields)
 		list := ""
@@ -11870,7 +11872,8 @@ nm_ParseQuestLog(lines){
 			if seen.Has(norm total)
 				continue
 			seen[norm total] := 1
-			q.items.Push({text: norm, cur: cur, total: total, done: done})
+			label := RegExMatch(desc, "i)^.*\b((?:Collect|Defeat|Discover|Use|Feed|Kill|Craft|Make|Gather|Get|Obtain|Earn|Hatch)\b.*)$", &lm) ? lm[1] : desc
+			q.items.Push({text: norm, label: Trim(label, " .,`t"), cur: cur, total: total, done: done})
 		}
 		q.done := (q.items.Length > 0)
 		for it in q.items
@@ -11963,9 +11966,11 @@ nm_AutoQuestLoop(){
 	if !(hwnd := GetRobloxHWND())
 		return
 	nm_setStatus("Quests", "Reading the quest log")
+	nm_QuestState("Reading the quest log", , lastRead + 600)
 	lines := []
 	try lines := nm_ReadQuestLog(hwnd)
 	quests := nm_ParseQuestLog(lines)
+	nm_QuestState("Read the quest log", quests)
 	turnedIn := 0
 	for q in quests {
 		;Black and Brown Bear give a new quest only once an hour
@@ -11973,23 +11978,51 @@ nm_AutoQuestLoop(){
 		if (q.done && (q.giver != "") && ((nowUnix() - lastVisit.Get(q.giver, 0)) > wait)) {
 			lastVisit[q.giver] := nowUnix()
 			nm_setStatus("Quests", "Handing in " q.title)
+			nm_QuestState("Walking to " q.giver ((q.giver = "Bucko" || q.giver = "Riley") ? " Bee" : " Bear") " to hand in " q.title)
 			nm_gotoQuestgiver(q.giver)
 			turnedIn++
 		}
 	}
 	if turnedIn {
+		nm_QuestState("Reading the new quests")
 		try lines := nm_ReadQuestLog(GetRobloxHWND())
 		quests := nm_ParseQuestLog(lines)
+		nm_QuestState("Read the quest log", quests)
 	}
 	QuestGatherField := "None"
 	r := nm_QuestNeeds(quests)
-	if !r.fields.Length
+	if !r.fields.Length {
+		nm_QuestState("No quest needs a specific field, gathering your normal fields")
 		return nm_setStatus("Quests", "No quest fields found")
+	}
 	list := ""
 	for i, f in r.fields
 		list .= ((i = 1) ? "" : ", ") f
 	if nm_SetGatherFields(r.fields)
 		nm_setStatus("Quests", "Gather fields set to " list)
+	nm_QuestState("Gathering for your quests: " list)
+}
+;saves what the quest loop is doing and the quests it read for the dashboard (settings\dashboard\questloop.json)
+nm_QuestState(step, quests?, nextCheck := -1){
+	global AutoQuestLoop
+	static last := [], nextAt := 0
+	if IsSet(quests) {
+		last := []
+		for q in quests {
+			items := []
+			for it in q.items
+				items.Push(Map("label", it.label, "cur", it.cur, "total", it.total, "done", it.done ? 1 : 0))
+			last.Push(Map("title", q.title, "giver", q.giver, "done", q.done ? 1 : 0, "items", items))
+		}
+	}
+	if (nextCheck >= 0)
+		nextAt := nextCheck
+	obj := Map("time", nowUnix(), "step", step, "next", nextAt, "loop", AutoQuestLoop, "quests", last)
+	try {
+		DirCreate "settings\dashboard"
+		f := FileOpen("settings\dashboard\questloop.tmp", "w", "UTF-8-RAW"), f.Write(JSON.stringify(obj)), f.Close()
+		FileMove "settings\dashboard\questloop.tmp", "settings\dashboard\questloop.json", 1
+	}
 }
 nm_RemoteHelpLog(*){
 	SetTimer(nm_SaveHelpLogForDashboard, -50)

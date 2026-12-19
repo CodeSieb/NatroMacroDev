@@ -421,6 +421,10 @@ function Invoke-Request($ctx) {
 				$n = [Math]::Min($lines.Count, [Math]::Max(50, [Math]::Min(5000, (Get-QueryLong $req 'lines' 500))))
 				Send-Text $ctx 200 'text/plain; charset=utf-8' (($lines | Select-Object -Last $n) -join "`n")
 			}
+			'/api/questloop' {
+				$file = Join-Path $dataDir 'questloop.json'
+				if (Test-Path $file) { Send-Text $ctx 200 'application/json; charset=utf-8' (Read-Shared $file) } else { Send-Json $ctx @{ quests = @() } }
+			}
 			'/api/helplog' {
 				$text = Read-Shared (Join-Path $dataDir 'helplog.txt')
 				if ($null -eq $text) { Send-Text $ctx 404 'text/plain' 'not ready' } else { Send-Text $ctx 200 'text/plain; charset=utf-8' $text }

@@ -722,10 +722,56 @@ function renderOverviewSlow() {
 }
 
 const QUEST_GIVERS = [['Polar', 'Polar Bear'], ['Honey', 'Honey Bee'], ['Black', 'Black Bear'], ['Brown', 'Brown Bear'], ['Bucko', 'Bucko Bee'], ['Riley', 'Riley Bee']];
+// quests read from the quest log by Set fields from quests / the auto quest loop, with what the loop is doing now
+async function loadQuestLoop() {
+	if (store.page !== 'overview') return;
+	try { store.questloop = await (await api('/api/questloop')).json(); } catch (e) { return; }
+	renderQuests();
+}
+setInterval(loadQuestLoop, 5000);
+loadQuestLoop();
+
+function renderQuestLog(ql) {
+	return ql.quests.map((qu) => {
+		const items = qu.items || [];
+		const done = items.filter((it) => it.done == 1).length;
+		const giver = qu.giver ? `${qu.giver} ${/^(Bucko|Riley)$/.test(qu.giver) ? 'Bee' : 'Bear'}` : '';
+		const rows = items.map((it) => {
+			const cur = Number(it.cur) || 0, total = Number(it.total) || 0;
+			const pct = it.done == 1 ? 100 : total ? Math.min(100, (cur / total) * 100) : 0;
+			const amount = total ? `${fmtNum(cur)} / ${fmtNum(total)}` : (it.done == 1 ? 'Done' : '');
+			return `<li class="bar ${it.done == 1 ? 'done' : 'todo'}"><div class="row"><span>${esc(it.label || '')}</span><span class="tag">${esc(amount)}</span></div><div class="track"><i style="width:${pct.toFixed(1)}%"></i></div></li>`;
+		});
+		return `<div class="quest${qu.done == 1 ? ' ready' : ''}"><div class="quest-head"><b>${esc(qu.title || 'Quest')}</b><span class="muted small">${qu.done == 1 ? 'ready to hand in' : `${done}/${items.length}`}</span></div>
+			${giver ? `<div class="meta">${esc(giver)}</div>` : ''}<ul>${rows.join('')}</ul></div>`;
+	}).join('');
+}
+
+function renderQuestNow(ql, loopOn) {
+	const box = $('#ovQuestNow');
+	if (!box) return;
+	const running = store.live && store.alive && store.live.macroState === 2;
+	if (!ql || !ql.step || !(loopOn || store.now - ql.time < 120)) { box.hidden = true; return; }
+	const ago = Math.max(0, Math.round((store.now - ql.time) / 60));
+	let next = '';
+	if (loopOn && running && ql.next) {
+		const m = Math.round((ql.next - store.now) / 60);
+		next = m > 0 ? `next quest check in ${m} min` : 'next quest check soon';
+	}
+	box.hidden = false;
+	box.innerHTML = `${loopOn && running ? '<span class="dot"></span>' : ''}<b>${loopOn ? (running ? 'Quest loop' : 'Quest loop (starts with the macro)') : 'Last quest reading'}:</b> <span>${esc(ql.step)}</span><span class="muted small">${ago ? `${ago} min ago` : 'just now'}${next ? ` · ${next}` : ''}</span>`;
+}
+
 function renderQuests() {
 	const q = store.config.Quests || {};
 	const loop = $('#ovQuestLoop');
 	if (loop && document.activeElement !== loop) loop.checked = q.AutoQuestLoop === '1';
+	const ql = store.questloop;
+	renderQuestNow(ql, q.AutoQuestLoop === '1');
+	if (ql && ql.quests && ql.quests.length && store.now - ql.time < 86400) {
+		$('#ovQuests').innerHTML = renderQuestLog(ql);
+		return;
+	}
 	const cards = [];
 	for (const [key, name] of QUEST_GIVERS) {
 		const on = q[`${key}QuestCheck`] === '1';

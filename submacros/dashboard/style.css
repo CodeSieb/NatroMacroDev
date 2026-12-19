@@ -219,6 +219,15 @@ main { min-width: 0; }
 .quest li .tag { font-size: 11px; padding: 0 6px; border-radius: 8px; background: var(--surface-2); color: var(--text-2); white-space: nowrap; }
 .quest li.done .tag { color: var(--good); }
 .quest li.done span:first-child { color: var(--text-2); text-decoration: line-through; }
+.quest li.bar { display: block; }
+.quest li.bar .row { display: flex; justify-content: space-between; gap: 8px; }
+.quest .track { height: 6px; border-radius: 3px; background: var(--surface-2); margin-top: 4px; overflow: hidden; }
+.quest .track i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+.quest li.done .track i { background: var(--good); }
+.quest.ready { border-color: var(--good); }
+.quest-now { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 8px 12px; margin-bottom: 10px; border-radius: var(--radius); background: var(--surface-2); font-size: 13px; }
+.quest-now .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: qpulse 1.4s infinite; }
+@keyframes qpulse { 50% { opacity: .3; } }
 
 /* honey picture and hourly reports */
 .honeyshot { margin-top: 10px; }
