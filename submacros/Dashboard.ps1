@@ -421,6 +421,11 @@ function Invoke-Request($ctx) {
 				$n = [Math]::Min($lines.Count, [Math]::Max(50, [Math]::Min(5000, (Get-QueryLong $req 'lines' 500))))
 				Send-Text $ctx 200 'text/plain; charset=utf-8' (($lines | Select-Object -Last $n) -join "`n")
 			}
+			'/api/questlog-ocr' {
+				$text = Read-Shared (Join-Path $dataDir 'questlog_ocr.txt')
+				if ($null -eq $text) { $text = 'Natro has not read the quest log yet.' }
+				Send-Text $ctx 200 'text/plain; charset=utf-8' $text
+			}
 			'/api/questloop' {
 				$file = Join-Path $dataDir 'questloop.json'
 				if (Test-Path $file) { Send-Text $ctx 200 'application/json; charset=utf-8' (Read-Shared $file) } else { Send-Json $ctx @{ quests = @() } }

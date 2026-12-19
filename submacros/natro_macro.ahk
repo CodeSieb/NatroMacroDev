@@ -11837,6 +11837,14 @@ nm_ReadQuestLog(hwnd, shot := ""){
 		Sleep 600
 	}
 	try nm_OpenMenu()
+	;keep what OCR read, so a wrong reading can be checked (dashboard Quests card > What Natro read)
+	try {
+		text := ""
+		for l in lines
+			text .= l "`n"
+		DirCreate "settings\dashboard"
+		f := FileOpen("settings\dashboard\questlog_ocr.txt", "w", "UTF-8"), f.Write(FormatTime(, "yyyy-MM-dd HH:mm:ss") "`n" text), f.Close()
+	}
 	;put the camera zoom back to how Natro expects it, in case a scroll reached the game
 	GetRobloxClientPos(hwnd)
 	MouseMove windowX+350, windowY+offsetY+100
@@ -11851,11 +11859,17 @@ nm_ParseQuestLog(lines){
 	global PolarBear, BlackBear, BuckoBee, RileyBee
 	static givers := [["polarbear", "Polar"], ["blackbear", "Black"], ["brownbear", "Brown"], ["bucko", "Bucko"], ["riley", "Riley"]]
 	quests := [], byTitle := Map(), q := "", fresh := 1
-	for line in lines {
+	;OCR sometimes puts a quest title on the same line as the text before it: split those lines
+	split := []
+	for line in lines
+		for part in StrSplit(RegExReplace(line, "i)(?<=\S)\s*(?=\b(?:Polar|Black|Brown|Mother|Science|Panda|Dapper|Spirit|Stick|Bucko|Riley)\s*(?:Bear|Bee)?\s*:|\bOngoing\s+Progress\b)", "`n"), "`n")
+			split.Push(part)
+	for line in split {
 		line := Trim(line)
 		if (line = "")
 			continue
-		if (fresh && !(line ~= "\d") && !(line ~= "i)^(Collect|Defeat|Kill|Use|Feed|Discover|Craft|Make|Gather|Get|Obtain|Earn|Hatch|Compl[eo]te|Field|Pollen|Patch|Forest)\b")) {
+		knownTitle := (line ~= "i)^(Polar|Black|Brown|Mother|Science|Panda|Dapper|Spirit|Stick|Gummy|Onett|Bee|Bucko|Riley|Honey)\s*(Bear|Bee)?\s*:") || (nm_QuestNorm(line) = "ongoingprogress")
+		if (knownTitle || (fresh && !(line ~= "\d") && !(line ~= "i)^(Collect|Defeat|Kill|Use|Feed|Discover|Craft|Make|Gather|Get|Obtain|Earn|Hatch|Compl[eo]te|Field|Pollen|Patch|Forest)\b"))) {
 			norm := nm_QuestNorm(line), giver := ""
 			for g in givers
 				if InStr(norm, g[1]) {
