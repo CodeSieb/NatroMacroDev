@@ -11772,14 +11772,35 @@ nm_QuestFields(){
 ;reads the whole quest log with OCR, page by page from the top, and returns its text lines.
 ;shot: file for a screenshot of the Roblox window with the top of the quest log
 nm_ReadQuestLog(hwnd, shot := ""){
-	global windowX, windowY, windowWidth, windowHeight, OCREngine
+	global windowX, windowY, windowWidth, windowHeight, OCREngine, ZoomOut
 	lines := [], last := ""
-	nm_OpenMenu("questlog")
-	Sleep 500
-	GetRobloxClientPos(hwnd)
-	offsetY := GetYOffset(hwnd)
+	;make sure the quest log is really open before scrolling: scrolling over the game zooms the camera in,
+	;which breaks walking to the fields
+	open := 0
+	Loop 3 {
+		if (A_Index > 1)
+			nm_OpenMenu()
+		nm_OpenMenu("questlog")
+		Sleep 700
+		GetRobloxClientPos(hwnd)
+		offsetY := GetYOffset(hwnd)
+		pBM := Gdip_BitmapFromScreen(windowX "|" windowY+offsetY+70 "|310|300")
+		pBig := Gdip_ResizeBitmap(pBM, 930, 900, 7)
+		text := ""
+		try for line in OCREngine.ReadFromGpBitmap(pBig).Lines
+			text .= line.Text " "
+		Gdip_DisposeImage(pBM), Gdip_DisposeImage(pBig)
+		if (StrLen(RegExReplace(text, "[^A-Za-z]")) >= 15) {
+			open := 1
+			break
+		}
+	}
+	if !open {
+		try nm_OpenMenu()
+		return lines
+	}
 	Loop 40 {
-		MouseMove windowX+150, windowY+offsetY+300, 5
+		MouseMove windowX+30, windowY+offsetY+200, 5
 		SendInput "{WheelUp}"
 		Sleep 25
 	}
@@ -11807,7 +11828,7 @@ nm_ReadQuestLog(hwnd, shot := ""){
 		last := text
 		for l in page
 			lines.Push(l)
-		MouseMove windowX+150, windowY+offsetY+300, 5
+		MouseMove windowX+30, windowY+offsetY+200, 5
 		Loop 3 {
 			SendInput "{WheelDown}"
 			Sleep 50
@@ -11815,6 +11836,10 @@ nm_ReadQuestLog(hwnd, shot := ""){
 		Sleep 600
 	}
 	try nm_OpenMenu()
+	;put the camera zoom back to how Natro expects it, in case a scroll reached the game
+	GetRobloxClientPos(hwnd)
+	MouseMove windowX+350, windowY+offsetY+100
+	Send "{" ZoomOut " 8}"
 	return lines
 }
 ;letters only, lower case, with the usual OCR mix-ups (0/o, 1/l, 5/s) fixed
