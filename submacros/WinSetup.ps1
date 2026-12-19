@@ -340,21 +340,40 @@ function Get-ActiveScheme {
 	throw "could not find the active power plan: $($r.text.Trim())"
 }
 
-# the last two hex numbers in powercfg /query are the current plugged-in and battery values (works in every Windows language)
+# the last two hex numbers in powercfg /query are the current plugged-in and battery values (works in every Windows language);
+# the exit code is not used, as powercfg does not always return 0. If powercfg shows nothing usable (for example a hidden
+# setting), the values come from the registry: the plan's own value if it was changed, else Windows' default for the plan.
 function Get-PowerValue([string]$scheme, $s) {
 	$r = Invoke-Powercfg @('/query', $scheme, $s.sub, $s.setting)
-	if ($r.code -ne 0) { return $null }
-	$hex = @([regex]::Matches($r.text, '0x([0-9a-fA-F]{8})') | ForEach-Object { [Convert]::ToInt64($_.Groups[1].Value, 16) })
-	if ($hex.Count -lt 2) { return $null }
-	return @{ ac = $hex[$hex.Count - 2]; dc = $hex[$hex.Count - 1] }
+	$hex = @([regex]::Matches([string]$r.text, '0x([0-9a-fA-F]{8})') | ForEach-Object { [Convert]::ToInt64($_.Groups[1].Value, 16) })
+	if ($hex.Count -ge 2) { return @{ ac = $hex[$hex.Count - 2]; dc = $hex[$hex.Count - 1] } }
+	$v = Get-PowerValueFromRegistry $scheme $s
+	if ($null -eq $v) { Write-Log ("$($s.name): powercfg /query gave (exit $($r.code)): " + ([string]$r.text -replace '\s+', ' ').Trim()) }
+	return $v
 }
 
+function Get-PowerValueFromRegistry([string]$scheme, $s) {
+	$base = 'HKLM:\SYSTEM\CurrentControlSet\Control\Power'
+	$ac = $null; $dc = $null
+	foreach ($path in @("$base\User\PowerSchemes\$scheme\$($s.sub)\$($s.setting)", "$base\PowerSettings\$($s.sub)\$($s.setting)\DefaultPowerSchemeValues\$scheme")) {
+		$k = Get-ItemProperty -Path $path -ErrorAction SilentlyContinue
+		if (-not $k) { continue }
+		if ($null -eq $ac -and $null -ne $k.ACSettingIndex) { $ac = [long]$k.ACSettingIndex }
+		if ($null -eq $dc -and $null -ne $k.DCSettingIndex) { $dc = [long]$k.DCSettingIndex }
+	}
+	if ($null -eq $ac -or $null -eq $dc) { return $null }
+	return @{ ac = $ac; dc = $dc }
+}
+
+# returns "" when done, else why not (checked by reading the value back, not by powercfg's exit code)
 function Set-PowerValue([string]$scheme, $s, [long]$ac, [long]$dc) {
 	$a = Invoke-Powercfg @('/setacvalueindex', $scheme, $s.sub, $s.setting, "$ac")
 	$d = Invoke-Powercfg @('/setdcvalueindex', $scheme, $s.sub, $s.setting, "$dc")
-	if ($a.code -ne 0) { return $a.text.Trim() }
-	if ($d.code -ne 0) { return $d.text.Trim() }
-	return ''
+	$now = Get-PowerValue $scheme $s
+	if ($null -ne $now -and $now.ac -eq $ac -and $now.dc -eq $dc) { return '' }
+	$why = (([string]$a.text + ' ' + [string]$d.text) -replace '\s+', ' ').Trim()
+	if (-not $why) { $why = 'Windows did not take the new value' }
+	return $why
 }
 
 function Invoke-LidOn {
@@ -369,7 +388,7 @@ function Invoke-LidOn {
 		if ($null -ne $v) { $saved.settings += [ordered]@{ sub = $s.sub; setting = $s.setting; name = $s.name; ac = $v.ac; dc = $v.dc } }
 	}
 	if (-not ($saved.settings | Where-Object { $_.setting -eq $powerSettings[0].setting })) {
-		Write-Result $false @('This PC has no lid setting (is it a laptop?), so nothing was changed.')
+		Write-Result $false @('Could not read the lid setting of this PC, so nothing was changed.', 'Details are in settings/winsetup/log.txt, please send that file.')
 		return
 	}
 	Save-Json $powerFile $saved
