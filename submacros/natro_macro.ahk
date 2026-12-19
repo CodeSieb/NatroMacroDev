@@ -118,7 +118,7 @@ OnMessage(0x5563, nm_RemoteExportSettings, 255)
 OnMessage(0x5564, nm_RemoteImportSettings, 255)
 OnMessage(0x5565, nm_RemoteQuestFields, 255)
 OnMessage(0x5566, nm_RemoteGoto, 255)
-global GoNowField := "", GoNowGiver := "", GoNowQuests := 0 ;"go here now" from the dashboard / ?goto
+global GoNowField := "", GoNowGiver := "", GoNowQuests := 0, GatherLoopActive := 0 ;"go here now" from the dashboard / ?goto
 OnMessage(0x0020, nm_WM_SETCURSOR)
 
 ; set version identifier
@@ -3586,6 +3586,19 @@ SetTimer Background, 2000
 ;tell SelfUpdate.ps1 that this version loaded fine, and show the result of an update that could not be installed
 try FileDelete "settings\update_verify.txt"
 SetTimer nm_ShowUpdateResult, -3000
+;go here now was asked while the macro was busy walking/collecting: it restarted itself to stop at once, start again and go there first
+if FileExist("settings\goto_pending.txt") {
+	if (DateDiff(A_Now, FileGetTime("settings\goto_pending.txt", "M"), "Seconds") < 90) {
+		try FileMove "settings\goto_pending.txt", "settings\goto_request.txt", 1
+		nm_RemoteGoto()
+		if !(A_Args.Has(1) && (A_Args[1] = 1)) {
+			RemoteStart := 1
+			SetTimer start, -1500
+		}
+	}
+	else
+		try FileDelete "settings\goto_pending.txt"
+}
 if (A_Args.Has(1) && (A_Args[1] = 1)){
 	ForceStart := 1
 	SetTimer start, -1000
@@ -12174,7 +12187,7 @@ nm_QueueCommand(text, delay := 0){
 }
 ;"go here now" from Status.ahk (?goto / dashboard): settings\goto_request.txt holds field|<name>, giver|<Polar...>, quests| or cancel|
 nm_RemoteGoto(*){
-	global GoNowField, GoNowGiver, GoNowQuests, FieldDefault
+	global GoNowField, GoNowGiver, GoNowQuests, FieldDefault, MacroState, GatherLoopActive
 	Critical
 	try {
 		req := Trim(FileRead("settings\goto_request.txt"), " `r`n`t")
@@ -12185,6 +12198,14 @@ nm_RemoteGoto(*){
 	p := StrSplit(req, "|", , 2)
 	if (p.Length < 2)
 		return 0
+	;not gathering right now (walking, collecting, planters...): restart the macro so it stops at once, it then goes there first
+	if ((MacroState = 2) && !GatherLoopActive && (p[1] != "cancel")) {
+		try FileDelete "settings\goto_pending.txt"
+		FileAppend req, "settings\goto_pending.txt"
+		nm_setStatus("Go now", "Stopping what the macro is doing")
+		SetTimer stop, -50
+		return 0
+	}
 	switch p[1] {
 		case "field":
 			for k in FieldDefault
@@ -12484,8 +12505,11 @@ nm_Start(){
 	ActivateRoblox()
 	global serverStart := nowUnix()
 	Loop 
-		for i in priorityList
+		for i in priorityList {
+			if ((GoNowField != "") || (GoNowGiver != "") || GoNowQuests) ;go here now (dashboard / ?goto) comes first
+				nm_GoGather()
 			(%"nm_" i%)()
+		}
 	nm_planter() => (mp_Planter(),ba_planter())
 }
 
@@ -18265,7 +18289,7 @@ nm_Mondo(){
 	}
 }
 nm_GoGather(){
-	global GoNowField, GoNowGiver, GoNowQuests, AutoQuestLoop
+	global GoNowField, GoNowGiver, GoNowQuests, AutoQuestLoop, GatherLoopActive
 	global youDied
 		, TCFBKey, AFCFBKey, TCLRKey, AFCLRKey, FwdKey, LeftKey, BackKey, RightKey, RotLeft, RotRight, SC_E, KeyDelay
 		, MoveMethod
@@ -18292,23 +18316,7 @@ nm_GoGather(){
 		, BlackQuestCheck, BrownQuestCheck, BuckoQuestCheck, RileyQuestCheck, PolarQuestCheck
 		, BlackQuestComplete, BrownQuestComplete, BuckoQuestComplete, RileyQuestComplete, PolarQuestComplete
 
-	;VICIOUS BEE
-	if nm_NightInterrupt()
-		return
-	;MONDO
-	if nm_MondoInterrupt()
-		return
-	if !(nm_GatherBoostInterrupt()){
-		;BUGS GatherInterruptCheck
-		if nm_BugrunInterrupt()
-			return
-		;BEESMAS GatherInterruptCheck
-		if nm_BeesmasInterrupt()
-			return
-		;Memory Match
-		if nm_MemoryMatchInterrupt()
-			return
-	}
+	GatherLoopActive := 0
 	;go here now (dashboard / ?goto): hand in at a quest giver, or check the quests right away
 	if (GoNowGiver != "") {
 		giver := GoNowGiver, GoNowGiver := ""
@@ -18320,6 +18328,24 @@ nm_GoGather(){
 		GoNowQuests := 0
 		nm_AutoQuestLoop(1)
 		return
+	}
+	goNow := (GoNowField != "") ;go here now skips the checks below, it was asked for right now
+	;VICIOUS BEE
+	if !goNow && nm_NightInterrupt()
+		return
+	;MONDO
+	if !goNow && nm_MondoInterrupt()
+		return
+	if !goNow && !(nm_GatherBoostInterrupt()){
+		;BUGS GatherInterruptCheck
+		if nm_BugrunInterrupt()
+			return
+		;BEESMAS GatherInterruptCheck
+		if nm_BeesmasInterrupt()
+			return
+		;Memory Match
+		if nm_MemoryMatchInterrupt()
+			return
 	}
 	utc_min := FormatTime(A_NowUTC, "m")
 	if(CurrentField="mountain top" && (utc_min>=0 && utc_min<15)) ;mondo dangerzone! skip over this field if possible
@@ -18693,6 +18719,7 @@ nm_GoGather(){
 	bypass:=0
 	interruptReason := ""
 	GatherStartTime:=gatherStart:=nowUnix()
+	GatherLoopActive := 1
 	if(FieldPatternShift) {
 		nm_setShiftLock(1)
 	}
@@ -18723,6 +18750,10 @@ nm_GoGather(){
 				}
 				if youDied {
 					interruptReason := "You Died!"
+					break
+				}
+				if ((GoNowField != "") || (GoNowGiver != "") || GoNowQuests) { ;go here now (dashboard / ?goto)
+					interruptReason := "Go now"
 					break
 				}
 				if nm_NightInterrupt() {
@@ -18819,23 +18850,20 @@ nm_GoGather(){
 					interruptReason := "Memory Match"
 					break
 				}
-				if ((GoNowField != "") || (GoNowGiver != "") || GoNowQuests) {
-					interruptReason := "Go now"
-					break
-				}
 			}
 			Sleep 50
 		}
 
 		Click "Up"
 		if interruptReason {
-			bypass := (interruptReason ~= "i)Disconnect|You Died!|Night|Inactive Honey")
+			bypass := (interruptReason ~= "i)Disconnect|You Died!|Night|Inactive Honey|Go now")
 			if (!bypass && InStr(patterns[FieldPattern], ";@NoInterrupt"))
 				KeyWait "F14", "T180 L"
 			break
 		}
 		(FDCEnabled) && nm_fieldDriftCompensation()
 	}
+	GatherLoopActive := 0
 	nm_endWalk()
 
 	; set gather ended status
