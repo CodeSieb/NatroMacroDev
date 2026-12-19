@@ -11693,14 +11693,16 @@ nm_QuestFields(){
 				path := A_WorkingDir "\settings\clips\quests.png"
 				Gdip_SaveBitmapToFile(pBM, path), Gdip_DisposeImage(pBM)
 			}
-			pBM := Gdip_BitmapFromScreen(windowX "|" windowY+offsetY+70 "|310|" Max(300, windowHeight-offsetY-120))
+			h := Max(300, windowHeight-offsetY-120)
+			pBM := Gdip_BitmapFromScreen(windowX "|" windowY+offsetY+70 "|310|" h)
+			pBig := Gdip_ResizeBitmap(pBM, 930, h*3, 7) ;the quest text is small, OCR reads it much better 3x bigger
 			text := ""
 			try {
-				result := OCREngine.ReadFromGpBitmap(pBM)
+				result := OCREngine.ReadFromGpBitmap(pBig)
 				for line in result.Lines
 					text .= line.Text " "
 			}
-			Gdip_DisposeImage(pBM)
+			Gdip_DisposeImage(pBM), Gdip_DisposeImage(pBig)
 			if (text = last) ;the end of the quest log
 				break
 			pages .= text " ", last := text
@@ -11714,29 +11716,42 @@ nm_QuestFields(){
 	}
 	try nm_OpenMenu()
 
-	;fields the quests still need, in quest log order
-	fields := [], seen := Map(), need := "", colors := Map()
-	pos := 1
-	while (pos := RegExMatch(pages, "i)Collect\s+[\d.,]+\s+(?:(White|Red|Blue)\s+Pollen|Pollen\s+from\s+the\s+([A-Za-z ]+?)\s+(?:Field|Patch|Forest))\W*(Complete|([\d.,]+)\s*/\s*([\d.,]+))", &m, pos)) {
-		pos += m.Len
-		if (m[3] = "Complete")
+	;fields the quests still need, in quest log order. Every quest line ends with its progress (a/b or Complete),
+	;so the text before each progress is one quest line. Letters are compared without spaces and with the usual
+	;OCR mix-ups (0/o, 1/l, 5/s) fixed, so wrapped lines and small reading errors still match.
+	static names := ["Pine Tree","Blue Flower","Mountain Top","Bamboo","Cactus","Clover","Coconut","Dandelion","Mushroom","Pepper","Pineapple","Pumpkin","Rose","Spider","Strawberry","Stump","Sunflower"]
+	fields := [], seen := Map(), need := "", needSeen := Map(), colors := Map()
+	pos := 1, start := 1
+	while (pos := RegExMatch(pages, "i)(\d[\d.,]*)\s*/\s*(\d[\d.,]*)|Compl[eo]te", &m, pos)) {
+		desc := SubStr(pages, start, pos - start)
+		pos += m.Len, start := pos
+		norm := RegExReplace(StrReplace(StrReplace(StrReplace(StrLower(desc), "0", "o"), "1", "l"), "5", "s"), "[^a-z]")
+		if (p := InStr(norm, "collect", , -1)) ;only this quest line, not a quest title above it
+			norm := SubStr(norm, p)
+		if ((m[1] = "") || !InStr(norm, "pollen"))
 			continue
-		cur := RegExReplace(m[4], "\D"), total := RegExReplace(m[5], "\D")
+		cur := RegExReplace(m[1], "\D"), total := RegExReplace(m[2], "\D")
 		if ((cur = "") || (total = "") || ((cur + 0) >= (total + 0)))
 			continue
-		if (m[1] != "") { ;colour pollen: the field Natro also picks for that colour and your number of bees
-			switch m[1], 0 {
-				case "Red": f := (HiveBees >= 35) ? "Pepper" : (HiveBees >= 15) ? "Rose" : (HiveBees >= 5) ? "Strawberry" : "Mushroom"
-				case "Blue": f := (HiveBees >= 15) ? "Pine Tree" : (HiveBees >= 5) ? "Bamboo" : "Blue Flower"
-				default: f := (HiveBees >= 10) ? "Pineapple" : (HiveBees >= 5) ? "Spider" : "Sunflower"
+		f := ""
+		for n in names
+			if InStr(norm, RegExReplace(StrLower(n), "[^a-z]")) {
+				f := n
+				break
 			}
-			colors[f] := 1
+		if (f = "") { ;colour pollen: the field Natro also picks for that colour and your number of bees
+			if InStr(norm, "redpollen")
+				f := (HiveBees >= 35) ? "Pepper" : (HiveBees >= 15) ? "Rose" : (HiveBees >= 5) ? "Strawberry" : "Mushroom"
+			else if InStr(norm, "bluepollen")
+				f := (HiveBees >= 15) ? "Pine Tree" : (HiveBees >= 5) ? "Bamboo" : "Blue Flower"
+			else if InStr(norm, "whitepollen")
+				f := (HiveBees >= 10) ? "Pineapple" : (HiveBees >= 5) ? "Spider" : "Sunflower"
+			if (f != "")
+				colors[f] := 1
 			continue
 		}
-		f := Trim(m[2])
-		if !FieldDefault.Has(f)
-			continue
-		need .= "\n" f ": " cur "/" total
+		if !needSeen.Has(f cur total)
+			need .= "\n" f ": " cur "/" total, needSeen[f cur total] := 1
 		if (!seen.Has(f) && (fields.Length < MaxGatherFields))
 			fields.Push(f), seen[f] := 1
 	}
