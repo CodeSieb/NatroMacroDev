@@ -235,6 +235,9 @@ main { min-width: 0; }
 /* update card */
 .upd td:first-child { color: var(--text-2); width: 90px; }
 .upd code { font-family: ui-monospace, Consolas, monospace; font-size: 12px; background: var(--surface-2); padding: 1px 6px; border-radius: 4px; }
+.ws-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.ws-row p { margin: 4px 0 0; }
+.ws-row .btn { flex: none; white-space: nowrap; }
 .upd-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 12px 0 6px; }
 .upd-row .new { color: var(--accent); font-weight: 600; }
 .navdot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-left: auto; }

@@ -24,6 +24,7 @@ You should have received a copy of the license along with Natro Macro. If not, p
 #Include "DurationFromSeconds.ahk"
 #Include "Roblox.ahk"
 #Include "ErrorHandling.ahk"
+#Include "WinSetup.ahk"
 #include "LevenshteinDistance.ahk"
 
 SetWorkingDir A_ScriptDir "\.."
@@ -2393,6 +2394,29 @@ nm_command(command)
 			Sleep 400
 			SendEvent "{Enter}"
 			discord.SendEmbed("Reset your character.", 5066239, , , , id)
+		}
+
+		case "pcsetup","winsetup":
+		; macro-ready display settings and keep awake with the lid closed (submacros\WinSetup.ps1)
+		which := (params[2] ~= "i)^(display|screen|scale|scaling|resolution)$") ? "display" : (params[2] ~= "i)^(lid|awake|power|sleep)$") ? "lid" : ""
+		names := Map("display", "Macro-ready display settings", "lid", "Keep awake with lid closed")
+		if (which = "")
+		{
+			if (params[2] != "")
+				discord.SendEmbed("Use ``pcsetup display on/off`` or ``pcsetup lid on/off``.\nYou entered ``" params[2] "``.", 16711731, , , , id)
+			else
+				discord.SendEmbed("**PC setup**\n" names["display"] ": " (nm_WinSetupIsOn("display") ? "on" : "off") " (100% scale, 1920x1080)\n" names["lid"] ": " (nm_WinSetupIsOn("lid") ? "on" : "off") " (lid does nothing, no sleep)\n-# Turn one on or off with ``pcsetup display on/off`` or ``pcsetup lid on/off``. Off puts your own settings back.", 5066239, , , , id)
+		}
+		else
+		{
+			turnOn := (params[3] ~= "i)^(on|1|true|enable)$") ? 1 : (params[3] ~= "i)^(off|0|false|disable)$") ? 0 : !nm_WinSetupIsOn(which)
+			if ((which = "display") && (MacroState = 2))
+				discord.SendEmbed("Stop the macro first. Changing the display while it runs would confuse it.", 16711731, , , , id)
+			else
+			{
+				res := nm_WinSetup(which "-" (turnOn ? "on" : "off"))
+				discord.SendEmbed(StrReplace(StrReplace(StrReplace(res.text, "\", "/"), '"', "'"), "`n", "\n"), res.ok ? 5066239 : 16711731, , , , id)
+			}
 		}
 
 		case "questfields","questfield":

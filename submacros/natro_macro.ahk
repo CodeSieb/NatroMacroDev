@@ -31,6 +31,7 @@ You should have received a copy of the license along with Natro Macro. If not, p
 #Include "nowUnix.ahk"
 #Include "ErrorHandling.ahk"
 #Include "HashFile.ahk"
+#Include "WinSetup.ahk"
 #Include "OCRInit.ahk"
 
 #Warn VarUnset, Off
@@ -2789,7 +2790,7 @@ MainGui.SetFont("w700")
 MainGui.Add("GroupBox", "x5 y24 w160 h144", "Hive Tools")
 MainGui.Add("GroupBox", "x5 y168 w160 h62", "Other Tools")
 MainGui.Add("GroupBox", "x170 y24 w160 h62", "Calculators")
-MainGui.Add("GroupBox", "x170 y106 w160 h62", "Roblox FPS Editor")
+MainGui.Add("GroupBox", "x170 y106 w160 h62", "Roblox && Windows")
 MainGui.Add("GroupBox", "x170 y168 w160 h62 vAutoClickerButton", "AutoClicker (" AutoClickerHotkey ")")
 MainGui.Add("GroupBox", "x335 y24 w160 h84", "Macro Tools")
 MainGui.Add("GroupBox", "x335 y108 w160 h60", "Discord && Logs")
@@ -2806,7 +2807,8 @@ MainGui.Add("Button", "x10 y206 w150 h20 vCopySettingsButton Disabled", "Copy Se
 MainGui.Add("Button", "x175 y40 w150 h20 vBSSCalculatorsButton Disabled", "BSS Calculators").OnEvent("Click", nm_BSSCalculators)
 MainGui.Add("Button", "x175 y62 w150 h20 vBuildUpdateButton", "Check for Updates").OnEvent("Click", nm_BuildUpdateMenu)
 ;fps editor
-MainGui.Add("Button", "x175 y122 w150 h40 vRobloxFPSButton Disabled", "Edit FPS").OnEvent("Click", robloxFPSGui)
+MainGui.Add("Button", "x175 y122 w150 h20 vRobloxFPSButton Disabled", "Edit Roblox FPS").OnEvent("Click", robloxFPSGui)
+MainGui.Add("Button", "x175 y144 w150 h20 vWindowsSetupButton", "Windows Setup...").OnEvent("Click", nm_WindowsSetupGui)
 ;autoclicker
 MainGui.Add("Button", "x175 y184 w150 h42 vAutoClickerGUI Disabled", "AutoClicker`nSettings").OnEvent("Click", nm_AutoClickerButton)
 ;macro tools
@@ -11625,6 +11627,52 @@ nm_ImportSettingsFrom(from, quiet := 0){
 	Reload
 }
 ;copies the debug report, the settings that matter for joining and claiming a hive, and the end of the debug log
+;Misc > Windows Setup...: macro-ready display settings and keep awake with the lid closed (lib\WinSetup.ahk, submacros\WinSetup.ps1)
+;each one saves your own settings when turned on and puts them back when turned off
+nm_WindowsSetupGui(*){
+	global WinSetupGui
+	try WinSetupGui.Destroy()
+	WinSetupGui := Gui("+AlwaysOnTop -MinimizeBox +Owner" MainGui.Hwnd, "Windows Setup")
+	WinSetupGui.OnEvent("Close", (*) => WinSetupGui.Destroy())
+	WinSetupGui.SetFont("s8 cDefault Bold", "Tahoma")
+	WinSetupGui.Add("GroupBox", "x8 y4 w314 h108", "Macro-ready display")
+	WinSetupGui.Add("GroupBox", "x8 y116 w314 h130", "Keep awake with lid closed")
+	WinSetupGui.SetFont("Norm")
+	WinSetupGui.Add("Text", "x18 y22 w294 h48", "Sets every screen to 100% scale and your main screen to 1920x1080. Your own settings are saved first, press the button again to put them back. Stop the macro before using this.")
+	WinSetupGui.Add("Text", "x18 y84 w140 h16 vDisplayState")
+	WinSetupGui.Add("Button", "x162 y78 w150 h26 vDisplayButton").OnEvent("Click", nm_WindowsSetupToggle.Bind("display"))
+	WinSetupGui.Add("Text", "x18 y134 w294 h70", "Closing the lid does nothing and the PC never sleeps, hibernates or turns the screen off, so Natro keeps running with the lid closed and an HDMI dummy plug in. Your own power settings are saved first, press the button again to put them back.")
+	WinSetupGui.Add("Text", "x18 y218 w140 h16 vLidState")
+	WinSetupGui.Add("Button", "x162 y212 w150 h26 vLidButton").OnEvent("Click", nm_WindowsSetupToggle.Bind("lid"))
+	nm_WindowsSetupRefresh()
+	WinSetupGui.Show("w330 h254")
+}
+nm_WindowsSetupRefresh(){
+	global WinSetupGui
+	for which, ctrl in Map("display", "Display", "lid", "Lid")
+	{
+		on := nm_WinSetupIsOn(which)
+		WinSetupGui[ctrl "State"].Text := "Status: " (on ? "ON" : "off")
+		WinSetupGui[ctrl "Button"].Text := on ? "Put my settings back" : "Turn on"
+	}
+}
+nm_WindowsSetupToggle(which, *){
+	global WinSetupGui, MacroState
+	turnOn := !nm_WinSetupIsOn(which)
+	if ((which = "display") && (MacroState = 2))
+	{
+		MsgBox "Stop the macro first. Changing the display while it runs would confuse it.", "Windows Setup", 0x40030 " T30"
+		return
+	}
+	WinSetupGui["DisplayButton"].Enabled := WinSetupGui["LidButton"].Enabled := 0
+	res := nm_WinSetup(which "-" (turnOn ? "on" : "off"))
+	try
+	{
+		WinSetupGui["DisplayButton"].Enabled := WinSetupGui["LidButton"].Enabled := 1
+		nm_WindowsSetupRefresh()
+	}
+	MsgBox res.text, "Windows Setup", (res.ok ? 0x40040 : 0x40010) " T120"
+}
 nm_CopyHelpLog(*){
 	A_Clipboard := nm_BuildHelpLog()
 	MsgBox "Copied the debug report, your hive settings and the end of the log to your clipboard.`n`nPaste it into the chat with Ctrl+V.", "Copy Log for Help", 0x40040 " T20"

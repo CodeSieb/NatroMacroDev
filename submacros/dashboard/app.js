@@ -545,7 +545,7 @@ function renderLive() {
 		b.disabled = !ok || (a === 'start' && st.cls !== 'stopped') || (a === 'pause' && st.cls === 'stopped');
 	}
 	renderFeed(recent);
-	if (store.page === 'control') renderUpdate();
+	if (store.page === 'control') { renderUpdate(); renderWinSetup(); }
 	renderNow(st, recent);
 	renderGreeting(st);
 	renderStatusTable(st);
@@ -869,6 +869,36 @@ function refreshHoneyShot() {
 	next.src = `/api/honey?ts=${Date.now()}`;
 }
 
+/* ---------- Windows setup (macro-ready display, keep awake with lid closed) ---------- */
+let wsInfo = null, wsBusy = false;
+async function loadWinSetup() {
+	try { wsInfo = await (await api('/api/winsetup')).json(); } catch (e) { /* offline */ }
+	renderWinSetup();
+}
+function renderWinSetup() {
+	const st = macroStatus();
+	for (const [key, id] of [['display', 'Display'], ['lid', 'Lid']]) {
+		const info = wsInfo && wsInfo[key], badge = $(`#ws${id}State`), btn = $(`#ws${id}Btn`);
+		badge.textContent = !info ? '–' : info.on ? 'On' : 'Off';
+		badge.className = `badge ${info && info.on ? 'good' : ''}`;
+		btn.textContent = info && info.on ? 'Put my settings back' : 'Turn on';
+		btn.disabled = wsBusy || !info || st.cls === 'offline' || (key === 'display' && st.cls === 'running');
+		btn.title = key === 'display' && st.cls === 'running' ? 'Stop the macro first' : '';
+	}
+	const saved = wsInfo && wsInfo.display && wsInfo.display.saved;
+	$('#wsDisplaySaved').textContent = saved ? `Saved to put back: ${saved}` : '';
+}
+document.addEventListener('click', (e) => {
+	const b = e.target.closest('[data-ws]');
+	if (!b || b.disabled || !wsInfo) return;
+	const key = b.dataset.ws, on = !(wsInfo[key] && wsInfo[key].on);
+	if (key === 'display' && on && !confirm('Switch to 100% scale and 1920x1080? The screen flickers for a moment. Restart Roblox afterwards.')) return;
+	wsBusy = true;
+	renderWinSetup();
+	runCmd(`pcsetup ${key} ${on ? 'on' : 'off'}`, '#wsReply', { onDone: () => { wsBusy = false; loadWinSetup(); } });
+	setTimeout(() => { if (wsBusy) { wsBusy = false; loadWinSetup(); } }, 30000);
+});
+
 /* ---------- update macro ---------- */
 let updInfo = null, updating = false;
 async function loadUpdate(refresh = false) {
@@ -949,6 +979,7 @@ function renderPage() {
 	else if (store.page === 'settings') loadSettings();
 	else if (store.page === 'presets') loadPresets();
 	else if (store.page === 'clips') loadClips();
+	else if (store.page === 'control') loadWinSetup();
 	renderLive();
 }
 

@@ -78,6 +78,9 @@ $commands = @(
 		@{ type = 1; name = 'save'; description = 'Save your current settings as a preset'; options = @(@{ type = 3; name = 'name'; description = 'Preset name'; required = $true }) },
 		@{ type = 1; name = 'load'; description = 'Switch to a preset (Natro restarts)'; options = @(@{ type = 3; name = 'name'; description = 'Preset name'; required = $true }) },
 		@{ type = 1; name = 'delete'; description = 'Delete a preset'; options = @(@{ type = 3; name = 'name'; description = 'Preset name'; required = $true }) }) },
+	@{ name = 'pcsetup'; description = 'Macro-ready display or keep awake with lid closed (off puts your settings back)'; options = @(
+		@{ type = 3; name = 'setting'; description = 'Which one (leave empty to see both)'; choices = @(@{ name = 'macro-ready display (100% scale, 1920x1080)'; value = 'display' }, @{ name = 'keep awake with lid closed'; value = 'lid' }) },
+		@{ type = 3; name = 'state'; description = 'On or off (default: switch)'; choices = @(@{ name = 'on'; value = 'on' }, @{ name = 'off'; value = 'off' }) }) },
 	@{ name = 'help'; description = 'Show the macro command help' },
 	@{ name = 'ping'; description = 'Check that the macro bot is online' },
 	@{ name = 'shift'; description = 'Turn shift lock on or off'; options = @(
@@ -136,6 +139,7 @@ function Convert-Interaction($data) {
 			if ($sub.name -eq 'list') { return @(@{ text = 'preset' }) }
 			return @(@{ text = ('preset ' + $sub.name + ' ' + (Get-Option $sub.options 'name')).Trim() })
 		}
+		'pcsetup' { return @(@{ text = ('pcsetup ' + (Get-Option $opts 'setting') + ' ' + (Get-Option $opts 'state')).Trim() }) }
 		'help' { return @(@{ text = 'help' }) }
 		'shift' { return @(@{ text = 'shiftlock ' + (Get-Option $opts 'state') }) }
 		'rejoin' {

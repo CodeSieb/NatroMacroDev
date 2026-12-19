@@ -273,6 +273,22 @@
 					<div class="shot" id="shot"><span class="muted">No screenshot yet.</span></div>
 				</div>
 				<div class="card">
+					<div class="card-head"><h2>Windows setup</h2></div>
+					<div class="ws-row">
+						<div><b>Macro-ready display</b> <span class="badge" id="wsDisplayState">–</span>
+							<p class="muted small">Every screen to 100% scale, the main screen to 1920x1080. Your own settings are saved first. Stop the macro before using this.</p>
+							<p class="muted small" id="wsDisplaySaved"></p></div>
+						<button type="button" class="btn" id="wsDisplayBtn" data-ws="display" disabled>Turn on</button>
+					</div>
+					<div class="ws-row">
+						<div><b>Keep awake with lid closed</b> <span class="badge" id="wsLidState">–</span>
+							<p class="muted small">Closing the lid does nothing and the PC never sleeps, hibernates or turns the screen off, so Natro keeps running on an HDMI dummy plug. Keep the laptop plugged in.</p></div>
+						<button type="button" class="btn" id="wsLidBtn" data-ws="lid" disabled>Turn on</button>
+					</div>
+					<p class="muted small">Press a button again to put your own settings back. Also in Natro under Misc &gt; Windows Setup.</p>
+					<div class="reply-box" id="wsReply"></div>
+				</div>
+				<div class="card">
 					<div class="card-head"><h2>Desktop alerts</h2></div>
 					<label class="check"><input type="checkbox" id="alertsOn"> Show a Windows notification while this page is open</label>
 					<div class="alert-kinds" id="alertKinds">

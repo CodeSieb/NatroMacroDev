@@ -360,6 +360,22 @@ function Invoke-Request($ctx) {
 					Send-File $ctx $file 'application/zip'
 				} else { Send-Text $ctx 404 'text/plain' 'not ready' }
 			}
+			'/api/winsetup' {
+				# Windows setup toggles (submacros\WinSetup.ps1): on while their saved settings exist
+				$dir = Join-Path $root 'settings\winsetup'
+				$out = @{}
+				foreach ($t in @(@{ key = 'display'; file = 'display_saved.json' }, @{ key = 'lid'; file = 'power_saved.json' })) {
+					$saved = $null
+					try { $text = Read-Shared (Join-Path $dir $t.file); if ($text) { $saved = ConvertFrom-Json $text } } catch {}
+					$entry = @{ on = ($null -ne $saved) }
+					if ($saved) {
+						$entry.since = [string]$saved.time
+						if ($t.key -eq 'display') { $entry.saved = "$($saved.width)x$($saved.height), scale " + ((@($saved.scales) | ForEach-Object { "$($_.percent)%" }) -join ' / ') }
+					}
+					$out[$t.key] = $entry
+				}
+				Send-Json $ctx $out
+			}
 			'/api/presets' {
 				$dir = Join-Path $root 'settings\presets'
 				$list = @()
