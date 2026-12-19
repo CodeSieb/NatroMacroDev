@@ -18425,6 +18425,21 @@ nm_GoGather(){
 	nm_setStatus("Traveling", FieldName)
 	;go to field
 	nm_gotoField(FieldName)
+	;died on the way (for example to the Werewolf) or the walk failed: then Natro is back at its hive, not in the field.
+	;Try once more, and skip the field this round if that fails too, instead of gathering at the hive
+	if (youDied || nm_AtHive()) {
+		nm_setStatus("Warning", "Did not reach " FieldName " (died on the way?), trying again")
+		nm_Reset()
+		nm_setStatus("Traveling", FieldName " (Attempt 2)")
+		nm_gotoField(FieldName)
+		if (youDied || nm_AtHive()) {
+			nm_setStatus("Warning", "Could not reach " FieldName ", skipping it this round")
+			if (fieldOverrideReason = "None")
+				nm_currentFieldDown()
+			nm_Reset()
+			return
+		}
+	}
 	nm_autoFieldBoost(FieldName)
 	nm_fieldBoostGlitter()
 	nm_PlanterTimeUpdate(FieldName)
@@ -22337,6 +22352,19 @@ nm_PathVars(){
 	}
 	'
 	)
+}
+;1 if the "Make Honey" prompt of the hive is showing, so the character is standing at its hive
+nm_AtHive(){
+	global bitmaps, windowX, windowY, windowWidth, windowHeight
+	if !(hwnd := GetRobloxHWND())
+		return 0
+	offsetY := GetYOffset(hwnd)
+	GetRobloxClientPos(hwnd)
+	Sleep 300
+	pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-200 "|" windowY+offsetY+36 "|400|120")
+	found := (Gdip_ImageSearch(pBMScreen, bitmaps["makehoney"], , , , , , 2, , 2) = 1)
+	Gdip_DisposeImage(pBMScreen)
+	return found
 }
 nm_gotoField(location){
 	global HiveConfirmed:=0
