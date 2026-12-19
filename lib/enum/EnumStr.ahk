@@ -103,4 +103,5 @@
 	, "FieldRotateDirection5"
 	, "FieldRotateDirection6"
 	, "FieldRotateDirection7"
+	, "QuestAvoidFields"
 ]

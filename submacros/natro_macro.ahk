@@ -823,7 +823,8 @@ nm_importConfig()
 		, "RileyQuestCheck", 0
 		, "RileyQuestGatherInterruptCheck", 1
 		, "RileyQuestProgress", "Unknown"
-		, "AutoQuestLoop", 0)
+		, "AutoQuestLoop", 0
+		, "QuestAvoidFields", "")
 
 	config["Planters"] := Map("LastComfortingField", "None"
 		, "LastRefreshingField", "None"
@@ -11909,12 +11910,17 @@ nm_ParseQuestLog(lines){
 }
 ;fields the quests still need, in quest log order: {fields: [...], need: "\n..." text for Discord}
 nm_QuestNeeds(quests){
-	global MaxGatherFields, FieldDefault, HiveBees
+	global MaxGatherFields, FieldDefault, HiveBees, QuestAvoidFields
 	static names := ["Pine Tree","Blue Flower","Mountain Top","Bamboo","Cactus","Clover","Coconut","Dandelion","Mushroom","Pepper","Pineapple","Pumpkin","Rose","Spider","Strawberry","Stump","Sunflower"]
 	static colorFields := Map("Red", ["Mushroom", "Strawberry", "Rose", "Pepper"]
 		, "Blue", ["Blue Flower", "Bamboo", "Pine Tree"]
 		, "White", ["Sunflower", "Dandelion", "Spider", "Pineapple", "Pumpkin"])
 	fields := [], seen := Map(), need := "", colors := Map()
+	;fields you can't reach (QuestAvoidFields, comma separated) are never picked
+	avoid := Map(), avoid.CaseSense := 0
+	for f in StrSplit(QuestAvoidFields, ",", " `t")
+		if (f != "")
+			avoid[f] := 1
 	for q in quests
 		for it in q.items {
 			if (it.done || !InStr(it.text, "pollen"))
@@ -11929,6 +11935,10 @@ nm_QuestNeeds(quests){
 				for c in ["Red", "Blue", "White"]
 					if InStr(it.text, StrLower(c) "pollen")
 						colors[c] := it.cur "/" it.total
+				continue
+			}
+			if avoid.Has(f) {
+				need .= "\n" f ": " it.cur "/" it.total " (skipped, in your avoid list)"
 				continue
 			}
 			need .= "\n" f ": " it.cur "/" it.total
@@ -11948,12 +11958,17 @@ nm_QuestNeeds(quests){
 			need .= "\n" c " pollen " prog ": " have " (already in the list)"
 			continue
 		}
-		switch c {
-			case "Red": f := (HiveBees >= 35) ? "Pepper" : (HiveBees >= 15) ? "Rose" : (HiveBees >= 5) ? "Strawberry" : "Mushroom"
-			case "Blue": f := (HiveBees >= 15) ? "Pine Tree" : (HiveBees >= 5) ? "Bamboo" : "Blue Flower"
-			default: f := (HiveBees >= 10) ? "Pineapple" : (HiveBees >= 5) ? "Spider" : "Sunflower"
-		}
-		if (fields.Length < MaxGatherFields) {
+		;best field of that colour for your number of bees that isn't in the avoid list
+		static best := Map("Red", [[35, "Pepper"], [15, "Rose"], [5, "Strawberry"], [0, "Mushroom"]]
+			, "Blue", [[15, "Pine Tree"], [5, "Bamboo"], [0, "Blue Flower"]]
+			, "White", [[10, "Pineapple"], [5, "Spider"], [0, "Sunflower"]])
+		f := ""
+		for b in best[c]
+			if ((HiveBees >= b[1]) && !avoid.Has(b[2])) {
+				f := b[2]
+				break
+			}
+		if ((f != "") && (fields.Length < MaxGatherFields)) {
 			fields.Push(f), seen[f] := 1
 			need .= "\n" c " pollen " prog ": " f " (best " StrLower(c) " field for " HiveBees " bees)"
 		}

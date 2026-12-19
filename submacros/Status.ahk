@@ -253,6 +253,7 @@ settings["FieldRotateDirection4"] := {enum: 102, type: "str", section: "Gather",
 settings["FieldRotateDirection5"] := {enum: 103, type: "str", section: "Gather", regex: "i)^(None|Left|Right)$"}
 settings["FieldRotateDirection6"] := {enum: 104, type: "str", section: "Gather", regex: "i)^(None|Left|Right)$"}
 settings["FieldRotateDirection7"] := {enum: 105, type: "str", section: "Gather", regex: "i)^(None|Left|Right)$"}
+settings["QuestAvoidFields"] := {enum: 106, type: "str", section: "Quests", regex: "i)^(<blank>|[A-Za-z ,]{1,200})$"}
 settings["MondoAction"] := {enum: 29, type: "str", section: "Collect", regex: "i)^(Buff|Kill|Tag|Guid)$"}
 settings["AntPassAction"] := {enum: 30, type: "str", section: "Collect", regex: "i)^(Pass|Challenge)$"}
 settings["FieldBooster1"] := {enum: 31, type: "str", section: "Boost", regex: "i)^(None|Blue|Red|Mountain)$"}

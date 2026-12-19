@@ -766,6 +766,8 @@ function renderQuests() {
 	const q = store.config.Quests || {};
 	const loop = $('#ovQuestLoop');
 	if (loop && document.activeElement !== loop) loop.checked = q.AutoQuestLoop === '1';
+	const avoid = $('#ovQuestAvoidText');
+	if (avoid && document.activeElement !== avoid) avoid.value = q.QuestAvoidFields || '';
 	const ql = store.questloop;
 	renderQuestNow(ql, q.AutoQuestLoop === '1');
 	if (ql && ql.quests && ql.quests.length && store.now - ql.time < 86400) {
@@ -1153,6 +1155,12 @@ document.addEventListener('click', (e) => {
 $('#ovQuestLoop')?.addEventListener('change', (e) => {
 	runCmd(`set AutoQuestLoop ${e.target.checked ? 1 : 0}`, '#ovQuestReply', { onDone: () => setTimeout(loadConfig, 1000) });
 	e.target.blur();
+});
+$('#ovQuestAvoid')?.addEventListener('submit', (e) => {
+	e.preventDefault();
+	const v = $('#ovQuestAvoidText').value.replace(/[^A-Za-z ,]/g, '').trim();
+	runCmd(`set QuestAvoidFields ${v || '<blank>'}`, '#ovQuestReply', { onDone: () => setTimeout(loadConfig, 1000) });
+	$('#ovQuestAvoidText').blur();
 });
 // show the last Set fields from quests run (also when it is still running) after a reload or on another device
 let questFieldsShown = '';
