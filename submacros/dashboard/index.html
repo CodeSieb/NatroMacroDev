@@ -118,6 +118,14 @@
 				<div class="ph-actions" style="margin-top:12px"><button type="button" class="btn ok" data-cmd="start" data-out="#ovQuestReply">Start macro</button><span class="muted small">starts gathering the fields set from your quests · <a href="/api/questlog-ocr" target="_blank" rel="noopener">What Natro read</a></span><label class="muted small" style="margin-left:auto;display:flex;gap:6px;align-items:center" title="While the macro runs: read the quest log every 10 minutes, hand in finished quests at the quest giver and set the gather fields again"><input type="checkbox" id="ovQuestLoop"> Auto quest loop</label></div>
 				<form class="ph-actions" id="ovQuestAvoid" style="margin-top:8px" title="Fields the quest tools never pick, e.g. fields you can't reach yet. Comma separated."><span class="muted small">Never pick these fields:</span><input type="text" id="ovQuestAvoidText" placeholder="e.g. Rose, Cactus" style="flex:1;min-width:160px"><button type="submit" class="btn">Save</button></form>
 			</div>
+			<div class="card">
+				<div class="card-head"><h2>Token chase</h2><span class="muted" id="ovTokMsg">walk to valuable tokens while gathering</span></div>
+				<div class="ph-actions"><label class="row tight" title="While gathering: look for the ticked tokens on screen, walk to the nearest one and back, then go on with the pattern"><input type="checkbox" id="ovTokOn"> Chase tokens while gathering</label></div>
+				<div class="row tight" id="ovTokList" style="flex-wrap:wrap;gap:6px 14px;margin-top:10px"></div>
+				<form class="ph-actions" id="ovTokTune" style="margin-top:10px"><span class="muted small">Walk distance %</span><input type="number" id="ovTokWalk" min="10" max="400" style="width:70px"><span class="muted small">Match tolerance</span><input type="number" id="ovTokVar" min="0" max="120" style="width:70px"><button type="submit" class="btn">Save</button></form>
+				<div class="reply-box" id="ovTokReply"></div>
+				<p class="muted small" style="margin-top:8px">Add token pictures in Natro: Misc &gt; Token Chase... &gt; Add token picture (hover the token in Roblox, press F8). None ticked = chase every picture.</p>
+			</div>
 		</section>
 
 		<!-- ANALYTICS -->

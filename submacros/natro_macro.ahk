@@ -32,6 +32,7 @@ You should have received a copy of the license along with Natro Macro. If not, p
 #Include "ErrorHandling.ahk"
 #Include "HashFile.ahk"
 #Include "WinSetup.ahk"
+#Include "TokenChase.ahk"
 #Include "OCRInit.ahk"
 
 #Warn VarUnset, Off
@@ -540,6 +541,11 @@ nm_importConfig()
 		config["Gather"]["FieldRotateTimes" slot] := 1
 		config["Gather"]["FieldDriftCheck" slot] := 1
 	}
+	; token chase: walk to valuable tokens seen on screen while gathering (images in settings\tokens)
+	config["Gather"]["TokenChase"] := 0
+	config["Gather"]["TokenChaseList"] := ""
+	config["Gather"]["TokenChaseWalk"] := 100
+	config["Gather"]["TokenChaseVariation"] := 40
 
 	config["Collect"] := Map("ClockCheck", 1
 		, "LastClock", 1
@@ -2791,7 +2797,7 @@ TabCtrl.UseTab("Misc")
 MainGui.SetFont("w700")
 MainGui.Add("GroupBox", "x5 y24 w160 h144", "Hive Tools")
 MainGui.Add("GroupBox", "x5 y168 w160 h62", "Other Tools")
-MainGui.Add("GroupBox", "x170 y24 w160 h62", "Calculators")
+MainGui.Add("GroupBox", "x170 y24 w160 h82", "Calculators")
 MainGui.Add("GroupBox", "x170 y106 w160 h62", "Roblox && Windows")
 MainGui.Add("GroupBox", "x170 y168 w160 h62 vAutoClickerButton", "AutoClicker (" AutoClickerHotkey ")")
 MainGui.Add("GroupBox", "x335 y24 w160 h84", "Macro Tools")
@@ -2808,6 +2814,7 @@ MainGui.Add("Button", "x10 y206 w150 h20 vCopySettingsButton Disabled", "Copy Se
 ;calculators
 MainGui.Add("Button", "x175 y40 w150 h20 vBSSCalculatorsButton Disabled", "BSS Calculators").OnEvent("Click", nm_BSSCalculators)
 MainGui.Add("Button", "x175 y62 w150 h20 vBuildUpdateButton", "Check for Updates").OnEvent("Click", nm_BuildUpdateMenu)
+MainGui.Add("Button", "x175 y84 w150 h20 vTokenChaseButton", "Token Chase...").OnEvent("Click", nm_TokenChaseGui)
 ;fps editor
 MainGui.Add("Button", "x175 y122 w150 h20 vRobloxFPSButton Disabled", "Edit Roblox FPS").OnEvent("Click", robloxFPSGui)
 MainGui.Add("Button", "x175 y144 w150 h20 vWindowsSetupButton", "Windows Setup...").OnEvent("Click", nm_WindowsSetupGui)
@@ -18639,6 +18646,10 @@ nm_GoGather(){
 					}
 				}
 			}
+
+			;token chase: walk to a wanted token on screen and back, then the pattern goes on
+			if (Mod(A_Index, 20) = 11) && TokenChase
+				nm_TokenChase()
 
 			;low priority interrupts
 			if (Mod(A_Index, 20) = 1) {

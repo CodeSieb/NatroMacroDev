@@ -57,7 +57,7 @@ function Read-Shared([string]$path) {
 function Get-Config {
 	$wanted = @{
 		'Status'   = '^(Total|Session)\w+$|^HoneyAverage$'
-		'Gather'   = '^FieldName\d$'
+		'Gather'   = '^(FieldName\d|TokenChase|TokenChaseList|TokenChaseWalk|TokenChaseVariation)$'
 		'Planters' = '^(Planter(Name|Field|HarvestTime|Nectar|EstPercent)\d|PlanterMode|MaxAllowedPlanters)$'
 		'Settings' = '^(HiveSlot|BuildRepo|BuildBranch)$'
 		'Quests'   = '^((Polar|Honey|Black|Brown|Bucko|Riley)Quest(Check|Progress)|AutoQuestLoop|QuestAvoidFields)$'
@@ -77,6 +77,14 @@ function Get-Config {
 			$result[$section][$k] = $v
 		}
 	}
+	# token chase: token names from the pictures in settings\tokens and the chase counts
+	$names = @()
+	$tokDir = Join-Path $root 'settings\tokens'
+	if (Test-Path $tokDir) { $names = @(Get-ChildItem $tokDir -Filter *.png | ForEach-Object { $_.BaseName -replace '-\d+$', '' } | Sort-Object -Unique) }
+	$stats = $null
+	$st = Read-Shared (Join-Path $dataDir 'tokens.json')
+	if ($st) { try { $stats = $st | ConvertFrom-Json } catch { } }
+	$result['TokenChaseInfo'] = @{ names = $names; stats = $stats }
 	return $result
 }
 

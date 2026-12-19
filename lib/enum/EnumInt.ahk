@@ -403,4 +403,7 @@
 	, "FieldDriftCheck6"
 	, "FieldDriftCheck7"
 	, "AutoQuestLoop"
+	, "TokenChase"
+	, "TokenChaseWalk"
+	, "TokenChaseVariation"
 ]

@@ -746,6 +746,7 @@ function renderOverviewSlow() {
 	const g = store.config.Gather || {};
 	const fields = Object.keys(g).filter((k) => /^FieldName\d$/.test(k)).sort().map((k) => g[k]).filter((f) => f && f !== 'None');
 	renderQuests();
+	renderTokens();
 	$('#ovFields').innerHTML = fields.length ? fields.map((f) => `<li>${esc(f)}</li>`).join('') : '<li class="muted">None set</li>';
 }
 
@@ -755,6 +756,7 @@ async function loadQuestLoop() {
 	if (store.page !== 'overview') return;
 	try { store.questloop = await (await api('/api/questloop')).json(); } catch (e) { return; }
 	renderQuests();
+	renderTokens();
 }
 setInterval(loadQuestLoop, 5000);
 loadQuestLoop();
@@ -788,6 +790,30 @@ function renderQuestNow(ql, loopOn) {
 	}
 	box.hidden = false;
 	box.innerHTML = `${loopOn && running ? '<span class="dot"></span>' : ''}<b>${loopOn ? (running ? 'Quest loop' : 'Quest loop (starts with the macro)') : 'Last quest reading'}:</b> <span>${esc(ql.step)}</span><span class="muted small">${ago ? `${ago} min ago` : 'just now'}${next ? ` · ${next}` : ''}</span>`;
+}
+
+function renderTokens() {
+	const g = store.config.Gather || {};
+	const info = store.config.TokenChaseInfo || {};
+	const on = $('#ovTokOn');
+	if (!on) return;
+	if (document.activeElement !== on) on.checked = g.TokenChase === '1';
+	const walk = $('#ovTokWalk'), vr = $('#ovTokVar');
+	if (document.activeElement !== walk) walk.value = g.TokenChaseWalk || '100';
+	if (document.activeElement !== vr) vr.value = g.TokenChaseVariation || '40';
+	const want = (g.TokenChaseList || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+	const names = [].concat(info.names || []);
+	const counts = (info.stats && info.stats.tokens) || {};
+	const box = $('#ovTokList');
+	const key = JSON.stringify([names, want, counts]);
+	if (box.dataset.key !== key) {
+		box.dataset.key = key;
+		box.innerHTML = names.length
+			? names.map((n) => `<label class="row tight small"><input type="checkbox" data-tok="${esc(n)}"${want.includes(n.toLowerCase()) ? ' checked' : ''}> ${esc(n)}${counts[n] ? ` <span class="muted">· ${counts[n]}x</span>` : ''}</label>`).join('')
+			: '<span class="muted small">No token pictures yet.</span>';
+	}
+	const st = info.stats;
+	$('#ovTokMsg').textContent = st && st.total ? `${st.total} chased · last: ${st.last}` : 'walk to valuable tokens while gathering';
 }
 
 function renderQuests() {
@@ -1179,6 +1205,21 @@ document.addEventListener('click', (e) => {
 	setTimeout(() => { b.disabled = false; }, 1500);
 	const cmd = b.dataset.cmd;
 	runCmd(cmd, b.dataset.out || null, { onDone: (items) => { if (/^clip/.test(cmd) && items.some((it) => it.type === 'video')) loadClips(); if (/^(planter|questfields?)\b/.test(cmd)) setTimeout(loadConfig, 1500); } });
+});
+$('#ovTokOn')?.addEventListener('change', (e) => {
+	runCmd(`set TokenChase ${e.target.checked ? 1 : 0}`, '#ovTokReply', { onDone: () => setTimeout(loadConfig, 1000) });
+	e.target.blur();
+});
+$('#ovTokList')?.addEventListener('change', () => {
+	const list = [...document.querySelectorAll('#ovTokList [data-tok]:checked')].map((c) => c.dataset.tok.replace(/[^A-Za-z0-9 ]/g, '')).join(',');
+	runCmd(`set TokenChaseList ${list || '<blank>'}`, '#ovTokReply', { onDone: () => setTimeout(loadConfig, 1000) });
+});
+$('#ovTokTune')?.addEventListener('submit', async (e) => {
+	e.preventDefault();
+	const w = Math.min(400, Math.max(10, parseInt($('#ovTokWalk').value, 10) || 100));
+	const v = Math.min(120, Math.max(0, parseInt($('#ovTokVar').value, 10) || 0));
+	runCmd(`set TokenChaseWalk ${w}`, '#ovTokReply');
+	setTimeout(() => runCmd(`set TokenChaseVariation ${v}`, '#ovTokReply', { onDone: () => setTimeout(loadConfig, 1000) }), 1200);
 });
 $('#ovQuestLoop')?.addEventListener('change', (e) => {
 	runCmd(`set AutoQuestLoop ${e.target.checked ? 1 : 0}`, '#ovQuestReply', { onDone: () => setTimeout(loadConfig, 1000) });
