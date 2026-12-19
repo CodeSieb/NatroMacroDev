@@ -11739,15 +11739,10 @@ nm_QuestFields(){
 				f := n
 				break
 			}
-		if (f = "") { ;colour pollen: the field Natro also picks for that colour and your number of bees
-			if InStr(norm, "redpollen")
-				f := (HiveBees >= 35) ? "Pepper" : (HiveBees >= 15) ? "Rose" : (HiveBees >= 5) ? "Strawberry" : "Mushroom"
-			else if InStr(norm, "bluepollen")
-				f := (HiveBees >= 15) ? "Pine Tree" : (HiveBees >= 5) ? "Bamboo" : "Blue Flower"
-			else if InStr(norm, "whitepollen")
-				f := (HiveBees >= 10) ? "Pineapple" : (HiveBees >= 5) ? "Spider" : "Sunflower"
-			if (f != "")
-				colors[f] := 1
+		if (f = "") { ;colour pollen quest, handled below
+			for c in ["Red", "Blue", "White"]
+				if InStr(norm, StrLower(c) "pollen")
+					colors[c] := cur "/" total
 			continue
 		}
 		if !needSeen.Has(f cur total)
@@ -11755,9 +11750,32 @@ nm_QuestFields(){
 		if (!seen.Has(f) && (fields.Length < MaxGatherFields))
 			fields.Push(f), seen[f] := 1
 	}
-	for f in colors ;colour quests come after the quests for a specific field
-		if (!seen.Has(f) && (fields.Length < MaxGatherFields))
-			fields.Push(f), seen[f] := 1, need .= "\n" f " (colour pollen quest)"
+	;colour pollen quests: any field of that colour counts, so only add one if none of the fields above has that colour.
+	;The added field is the one Natro also picks for that colour and your number of bees.
+	static colorFields := Map("Red", ["Mushroom", "Strawberry", "Rose", "Pepper"]
+		, "Blue", ["Blue Flower", "Bamboo", "Pine Tree"]
+		, "White", ["Sunflower", "Dandelion", "Spider", "Pineapple", "Pumpkin"])
+	for c, prog in colors {
+		have := ""
+		for f in colorFields[c]
+			if seen.Has(f) {
+				have := f
+				break
+			}
+		if (have != "") {
+			need .= "\n" c " pollen " prog ": " have " (already in the list)"
+			continue
+		}
+		switch c {
+			case "Red": f := (HiveBees >= 35) ? "Pepper" : (HiveBees >= 15) ? "Rose" : (HiveBees >= 5) ? "Strawberry" : "Mushroom"
+			case "Blue": f := (HiveBees >= 15) ? "Pine Tree" : (HiveBees >= 5) ? "Bamboo" : "Blue Flower"
+			default: f := (HiveBees >= 10) ? "Pineapple" : (HiveBees >= 5) ? "Spider" : "Sunflower"
+		}
+		if (fields.Length < MaxGatherFields) {
+			fields.Push(f), seen[f] := 1
+			need .= "\n" c " pollen " prog ": " f " (best " StrLower(c) " field for " HiveBees " bees)"
+		}
+	}
 
 	if fields.Length {
 		for i, f in fields {
