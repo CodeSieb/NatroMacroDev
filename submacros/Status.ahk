@@ -2408,11 +2408,14 @@ nm_command(command)
 				try FileDelete "settings\questfields_request.txt"
 				FileAppend id "|" user_id, "settings\questfields_request.txt"
 				PostMessage 0x5565
-				discord.SendEmbed("Reading your quests from the quest log. This takes about a minute, don't use Roblox meanwhile.", 5066239, , , , id)
+				discord.SendEmbed("Reading your quests from the quest log (Natro opens Roblox first if needed). This takes a minute or more, don't use Roblox meanwhile.", 5066239, , , , id)
 			}
 			else
 				discord.SendEmbed("Natro is not open!", 16711731, , , , id)
 		}
+
+		case "questfieldsinfo":
+		discord.SendEmbed(Trim(SubStr(command.content, InStr(command.content, name)+StrLen(name))), 5066239, , , , id)
 
 		case "questfieldsdone":
 		discord.SendEmbed(Trim(SubStr(command.content, InStr(command.content, name)+StrLen(name))), 5066239, , , , id)

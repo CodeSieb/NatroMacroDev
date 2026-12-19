@@ -1033,7 +1033,7 @@ async function runCmd(text, out, { onDone } = {}) {
 	const isQuestFields = /^questfields?\b/i.test(text); // answers with a start message, a screenshot and the result
 	const t0 = Date.now();
 	let shown = 0;
-	while (Date.now() - t0 < ((isClip || isQuestFields) ? 240000 : 60000)) {
+	while (Date.now() - t0 < (isQuestFields ? 600000 : isClip ? 240000 : 60000)) {
 		await sleep(shown ? 3000 : 1000);
 		let data;
 		try { data = await (await api(`/api/reply?id=${id}`)).json(); } catch (e) { continue; }

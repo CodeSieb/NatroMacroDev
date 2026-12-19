@@ -11660,10 +11660,17 @@ nm_QuestFields(){
 		nm_QuestFieldsReply(id, user_id, "questfieldsfailed Stop the macro first, then try again.")
 		return
 	}
+	;open Roblox and join the game (and claim a hive) like Start does, if it isn't open or got disconnected
+	if !GetRobloxHWND() {
+		nm_QuestFieldsReply(id, user_id, "questfieldsinfo Roblox is not open, joining the game first. This can take a few minutes.")
+		nm_setStatus("Quests", "Opening Roblox")
+	}
+	try DisconnectCheck()
 	if !(hwnd := GetRobloxHWND()) {
-		nm_QuestFieldsReply(id, user_id, "questfieldsfailed Roblox is not open.")
+		nm_QuestFieldsReply(id, user_id, "questfieldsfailed Could not open Roblox. Check your private server link and try again.")
 		return
 	}
+	Sleep 1000
 	nm_setStatus("Quests", "Reading the quest log")
 	ActivateRoblox()
 	givers := ["Polar", "Black", "Brown", "Bucko", "Riley"]
