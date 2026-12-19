@@ -1030,9 +1030,10 @@ async function runCmd(text, out, { onDone } = {}) {
 		return;
 	}
 	const isClip = /^clip\b/i.test(text);
+	const isQuestFields = /^questfields?\b/i.test(text); // answers with a start message, a screenshot and the result
 	const t0 = Date.now();
 	let shown = 0;
-	while (Date.now() - t0 < (isClip ? 240000 : 60000)) {
+	while (Date.now() - t0 < ((isClip || isQuestFields) ? 240000 : 60000)) {
 		await sleep(shown ? 3000 : 1000);
 		let data;
 		try { data = await (await api(`/api/reply?id=${id}`)).json(); } catch (e) { continue; }
@@ -1043,7 +1044,8 @@ async function runCmd(text, out, { onDone } = {}) {
 			if (box) box.innerHTML = renderReplyItems(items);
 			if (onDone) onDone(items);
 		}
-		if (!isClip || items.some((it) => it.type === 'video' || (it.color === 16711731))) return items;
+		if (items.some((it) => it.color === 16711731)) return items;
+		if (isQuestFields ? items.some((it) => /Gather fields set to|gather fields were not changed/.test(it.text || '')) : (!isClip || items.some((it) => it.type === 'video'))) return items;
 	}
 	if (!shown && box) box.innerHTML = '<div class="reply err">No answer from Natro. Is the macro window open?</div>';
 }

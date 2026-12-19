@@ -766,7 +766,7 @@ nm_ReadSlashCommands()
 				continue
 			if (SubStr(obj["id"], 1, 4) = "dash") ; follow-up of a dashboard command (e.g. a finished clip)
 				command_buffer.Push({content: commandPrefix obj["content"], id: obj["id"], url: "", user_id: "", dashboard: 1})
-			else if SlashCommandsPID
+			else if (SlashCommandsPID || obj.Has("followup")) ; slash commands, or answers to a command that took a while (?questfields)
 				command_buffer.Push({content: commandPrefix obj["content"], id: obj["id"], url: "", user_id: obj["user_id"]})
 		}
 		catch
@@ -2394,6 +2394,31 @@ nm_command(command)
 			SendEvent "{Enter}"
 			discord.SendEmbed("Reset your character.", 5066239, , , , id)
 		}
+
+		case "questfields","questfield":
+		if MacroState
+		{
+			discord.SendEmbed("Stop the macro first, then try again. Natro needs Roblox to open the quest log.", 16711731, , , , id)
+		}
+		else
+		{
+			DetectHiddenWindows 1
+			if WinExist("natro_macro ahk_class AutoHotkey")
+			{
+				try FileDelete "settings\questfields_request.txt"
+				FileAppend id "|" user_id, "settings\questfields_request.txt"
+				PostMessage 0x5565
+				discord.SendEmbed("Reading your quests from the quest log. This takes about a minute, don't use Roblox meanwhile.", 5066239, , , , id)
+			}
+			else
+				discord.SendEmbed("Natro is not open!", 16711731, , , , id)
+		}
+
+		case "questfieldsdone":
+		discord.SendEmbed(Trim(SubStr(command.content, InStr(command.content, name)+StrLen(name))), 5066239, , , , id)
+
+		case "questfieldsfailed":
+		discord.SendEmbed(Trim(SubStr(command.content, InStr(command.content, name)+StrLen(name))), 16711731, , , , id)
 
 		case "quests","quest":
 		msg := ""

@@ -114,6 +114,7 @@ OnMessage(0x5561, nm_RemoteBuildUpdate, 255)
 OnMessage(0x5562, nm_RemoteHelpLog, 255)
 OnMessage(0x5563, nm_RemoteExportSettings, 255)
 OnMessage(0x5564, nm_RemoteImportSettings, 255)
+OnMessage(0x5565, nm_RemoteQuestFields, 255)
 OnMessage(0x0020, nm_WM_SETCURSOR)
 
 ; set version identifier
@@ -11629,6 +11630,115 @@ nm_CopyHelpLog(*){
 	MsgBox "Copied the debug report, your hive settings and the end of the log to your clipboard.`n`nPaste it into the chat with Ctrl+V.", "Copy Log for Help", 0x40040 " T20"
 }
 ;web dashboard: writes the same help log to settings\dashboard\helplog.txt, the clipboard on this PC is left as it was
+;quest fields (Discord ?questfields or /questfields, dashboard): read every quest giver's quest from the quest log,
+;send a screenshot of it, then put the fields those quests still need in the gather slots.
+;Status.ahk writes the reply id to settings\questfields_request.txt, the answers go back through settings\slash_queue
+nm_RemoteQuestFields(*){
+	SetTimer(nm_QuestFields, -50)
+	return 0
+}
+nm_QuestFieldsReply(id, user_id, text){
+	DirCreate "settings\slash_queue"
+	item := '{"content":"' StrReplace(StrReplace(text, "\", "\\"), '"', '\"') '","id":"' id '","user_id":"' user_id '","notBefore":' nowUnix() ',"followup":1}'
+	name := "settings\slash_queue\" A_Now A_MSec "_" Random(10000, 99999)
+	f := FileOpen(name ".tmp", "w", "UTF-8-RAW"), f.Write(item), f.Close()
+	FileMove name ".tmp", name ".json"
+	Sleep 20 ; keep the file names in order
+}
+nm_QuestFields(){
+	global MacroState, MaxGatherFields, FieldDefault, MainGui, windowX, windowY, windowWidth, windowHeight
+		, PolarQuestCheck, BlackQuestCheck, BrownQuestCheck, BuckoQuestCheck, RileyQuestCheck
+	req := ""
+	try req := FileRead("settings\questfields_request.txt")
+	try FileDelete "settings\questfields_request.txt"
+	parts := StrSplit(Trim(req, " `t`r`n"), "|")
+	id := (parts.Length >= 1) ? parts[1] : ""
+	user_id := (parts.Length >= 2) ? parts[2] : ""
+	if (id = "")
+		return
+	if MacroState {
+		nm_QuestFieldsReply(id, user_id, "questfieldsfailed Stop the macro first, then try again.")
+		return
+	}
+	if !(hwnd := GetRobloxHWND()) {
+		nm_QuestFieldsReply(id, user_id, "questfieldsfailed Roblox is not open.")
+		return
+	}
+	nm_setStatus("Quests", "Reading the quest log")
+	ActivateRoblox()
+	givers := ["Polar", "Black", "Brown", "Bucko", "Riley"]
+	;read every quest giver, also the ones turned off in the Quests tab
+	for giver in givers {
+		saved := %giver%QuestCheck
+		%giver%QuestCheck := 1
+		IniWrite "Unknown", "settings\nm_config.ini", "Quests", giver "QuestProgress"
+		try MainGui[giver "QuestProgress"].Text := "Unknown"
+		try nm_%giver%QuestProg()
+		%giver%QuestCheck := saved
+	}
+
+	;screenshot of the top of the quest log
+	path := ""
+	try {
+		nm_OpenMenu("questlog")
+		Sleep 300
+		GetRobloxClientPos(hwnd)
+		offsetY := GetYOffset(hwnd)
+		Loop 30 {
+			MouseMove windowX+30, windowY+offsetY+200, 5
+			SendInput "{WheelUp}"
+			Sleep 30
+		}
+		Sleep 600
+		GetRobloxClientPos(hwnd)
+		pBM := Gdip_BitmapFromScreen(windowX "|" windowY "|" windowWidth "|" windowHeight)
+		DirCreate "settings\clips"
+		path := A_WorkingDir "\settings\clips\quests.png"
+		Gdip_SaveBitmapToFile(pBM, path), Gdip_DisposeImage(pBM)
+	}
+	try nm_OpenMenu()
+
+	;fields the quests still need, in quest giver order
+	fields := [], seen := Map(), info := ""
+	for giver in givers {
+		progress := IniRead("settings\nm_config.ini", "Quests", giver "QuestProgress", "Unknown")
+		if (progress = "Unknown")
+			continue
+		lines := StrSplit(progress, "|")
+		need := ""
+		for line in lines {
+			if !RegExMatch(line, "i)^collect (.+): Incomplete$", &m)
+				continue
+			need .= ((need = "") ? "" : ", ") m[1]
+			if (FieldDefault.Has(m[1]) && !seen.Has(m[1]) && (fields.Length < MaxGatherFields))
+				fields.Push(m[1]), seen[m[1]] := 1
+		}
+		info .= "\n" giver ((giver = "Bucko" || giver = "Riley") ? " Bee: " : " Bear: ") lines[1] ((need = "") ? "" : " (needs " need ")")
+	}
+
+	if fields.Length {
+		for i, f in fields {
+			MainGui["FieldName" i].Text := f
+			nm_FieldSelect(i, 1)
+		}
+		if (fields.Length < MaxGatherFields) {
+			MainGui["FieldName" (fields.Length + 1)].Text := "None"
+			nm_FieldSelect(fields.Length + 1, 1)
+		}
+		list := ""
+		for i, f in fields
+			list .= ((i = 1) ? "" : ", ") f
+		text := "**Gather fields set to:** " list "\nPress Start (or use /start) to go." ((info = "") ? "" : "\n" info)
+		nm_setStatus("Quests", "Gather fields set to " list)
+	}
+	else {
+		text := "No quest needs a specific field right now, so your gather fields were not changed." ((info = "") ? "\nNo quests were found in the quest log." : "\n" info)
+		nm_setStatus("Quests", "No quest fields found")
+	}
+	if (path != "")
+		nm_QuestFieldsReply(id, user_id, "upload " path)
+	nm_QuestFieldsReply(id, user_id, "questfieldsdone " text)
+}
 nm_RemoteHelpLog(*){
 	SetTimer(nm_SaveHelpLogForDashboard, -50)
 	return 0

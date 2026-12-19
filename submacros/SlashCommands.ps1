@@ -70,6 +70,7 @@ $commands = @(
 	@{ name = 'logs'; description = 'Upload the current debug log file' },
 	@{ name = 'timers'; description = 'Show the collect timers' },
 	@{ name = 'quests'; description = 'Show your active quests and their progress' },
+	@{ name = 'questfields'; description = 'Screenshot your quests and set the gather fields they need (stop the macro first)' },
 	@{ name = 'report'; description = 'Show a report of this session' },
 	@{ name = 'reset'; description = 'Reset your character (pause or stop the macro first)' },
 	@{ name = 'preset'; description = 'List, save, load or delete settings presets'; options = @(
@@ -127,6 +128,7 @@ function Convert-Interaction($data) {
 		'logs' { return @(@{ text = 'log' }) }
 		'timers' { return @(@{ text = 'timers' }) }
 		'quests' { return @(@{ text = 'quests' }) }
+		'questfields' { return @(@{ text = 'questfields' }) }
 		'report' { return @(@{ text = 'report' }) }
 		'reset' { return @(@{ text = 'reset' }) }
 		'preset' {
