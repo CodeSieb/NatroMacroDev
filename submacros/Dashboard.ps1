@@ -60,7 +60,7 @@ function Get-Config {
 		'Gather'   = '^(FieldName\d|TokenChase|TokenChaseList|TokenChaseWalk|TokenChaseVariation)$'
 		'Planters' = '^(Planter(Name|Field|HarvestTime|Nectar|EstPercent)\d|PlanterMode|MaxAllowedPlanters)$'
 		'Settings' = '^(HiveSlot|BuildRepo|BuildBranch)$'
-		'Quests'   = '^((Polar|Honey|Black|Brown|Bucko|Riley)Quest(Check|Progress)|AutoQuestLoop|QuestAvoidFields)$'
+		'Quests'   = '^((Polar|Honey|Black|Brown|Bucko|Riley)Quest(Check|Progress)|AutoQuestLoop|QuestAvoidFields|QuestDoneAction|QuestDoneValue)$'
 	}
 	$result = @{}
 	$section = ''

@@ -105,4 +105,6 @@
 	, "FieldRotateDirection7"
 	, "QuestAvoidFields"
 	, "TokenChaseList"
+	, "QuestDoneAction"
+	, "QuestDoneValue"
 ]

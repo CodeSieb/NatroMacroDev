@@ -572,3 +572,7 @@ select option { background: var(--surface-solid); color: var(--text); }
 .odo-strip { display: flex; flex-direction: column; transition: transform 0.9s cubic-bezier(0.2, 0.9, 0.2, 1); }
 .odo-strip span { height: 1.15em; display: block; text-align: center; }
 .stat .value > span:not(.odo) { white-space: pre; }
+
+.btn.xs { height: 20px; padding: 0 8px; font-size: 11px; line-height: 18px; border-radius: 6px; }
+.quest li.bar .row > .row.tight { flex-wrap: nowrap; gap: 6px; }
+.quest .meta .btn.xs { margin-left: 6px; }

@@ -761,19 +761,26 @@ async function loadQuestLoop() {
 setInterval(loadQuestLoop, 5000);
 loadQuestLoop();
 
+const QUEST_FIELDS = ['Pine Tree', 'Blue Flower', 'Mountain Top', 'Sunflower', 'Dandelion', 'Mushroom', 'Clover', 'Strawberry', 'Spider', 'Bamboo', 'Pineapple', 'Stump', 'Cactus', 'Pumpkin', 'Rose', 'Pepper', 'Coconut'];
+function questField(label) {
+	const l = label.toLowerCase();
+	return QUEST_FIELDS.find((f) => l.includes(f.toLowerCase())) || '';
+}
 function renderQuestLog(ql) {
 	return ql.quests.map((qu) => {
 		const items = qu.items || [];
 		const done = items.filter((it) => it.done == 1).length;
 		const giver = qu.giver ? `${qu.giver} ${/^(Bucko|Riley)$/.test(qu.giver) ? 'Bee' : 'Bear'}` : '';
 		const rows = items.map((it) => {
+			const field = it.done == 1 ? '' : questField(it.label || '');
+			const go = field ? `<button type="button" class="btn xs" data-cmd="goto ${esc(field.toLowerCase())}" data-out="#ovQuestReply" title="Gather ${esc(field)} now">Go</button>` : '';
 			const cur = Number(it.cur) || 0, total = Number(it.total) || 0;
 			const pct = it.done == 1 ? 100 : total ? Math.min(100, (cur / total) * 100) : 0;
 			const amount = total ? `${fmtNum(cur)} / ${fmtNum(total)}` : (it.done == 1 ? 'Done' : '');
-			return `<li class="bar ${it.done == 1 ? 'done' : 'todo'}"><div class="row"><span>${esc(it.label || '')}</span><span class="tag">${esc(amount)}</span></div><div class="track"><i style="width:${pct.toFixed(1)}%"></i></div></li>`;
+			return `<li class="bar ${it.done == 1 ? 'done' : 'todo'}"><div class="row"><span>${esc(it.label || '')}</span><span class="row tight">${go}<span class="tag">${esc(amount)}</span></span></div><div class="track"><i style="width:${pct.toFixed(1)}%"></i></div></li>`;
 		});
 		return `<div class="quest${qu.done == 1 ? ' ready' : ''}"><div class="quest-head"><b>${esc(qu.title || 'Quest')}</b><span class="muted small">${qu.done == 1 ? (giver ? 'ready to hand in' : 'all done') : `${done}/${items.length}`}</span></div>
-			${giver ? `<div class="meta">${esc(giver)}</div>` : ''}<ul>${rows.join('')}</ul></div>`;
+			${giver ? `<div class="meta">${esc(giver)}${qu.giver ? ` <button type="button" class="btn xs" data-cmd="goto ${esc(qu.giver.toLowerCase())}" data-out="#ovQuestReply" title="Walk to ${esc(giver)} now to hand in and take the next quest">Hand in now</button>` : ''}</div>` : ''}<ul>${rows.join('')}</ul></div>`;
 	}).join('');
 }
 
@@ -822,6 +829,10 @@ function renderQuests() {
 	if (loop && document.activeElement !== loop) loop.checked = q.AutoQuestLoop === '1';
 	const avoid = $('#ovQuestAvoidText');
 	if (avoid && document.activeElement !== avoid) avoid.value = q.QuestAvoidFields || '';
+	const da = $('#ovQuestDoneAction'), dv = $('#ovQuestDoneValue');
+	if (da && document.activeElement !== da && !da.dataset.dirty) da.value = q.QuestDoneAction || 'Keep gathering';
+	if (dv && document.activeElement !== dv && !dv.dataset.dirty) dv.value = q.QuestDoneValue || '';
+	questDoneHint();
 	const ql = store.questloop;
 	renderQuestNow(ql, q.AutoQuestLoop === '1');
 	if (ql && ql.quests && ql.quests.length && store.now - ql.time < 86400) {
@@ -1230,6 +1241,26 @@ $('#ovQuestAvoid')?.addEventListener('submit', (e) => {
 	const v = $('#ovQuestAvoidText').value.replace(/[^A-Za-z ,]/g, '').trim();
 	runCmd(`set QuestAvoidFields ${v || '<blank>'}`, '#ovQuestReply', { onDone: () => setTimeout(loadConfig, 1000) });
 	$('#ovQuestAvoidText').blur();
+});
+$('#ovGoNow')?.addEventListener('submit', (e) => {
+	e.preventDefault();
+	runCmd(`goto ${$('#ovGoWhere').value}`, '#ovQuestReply');
+});
+function questDoneHint() {
+	const a = $('#ovQuestDoneAction')?.value, v = $('#ovQuestDoneValue');
+	if (!v) return;
+	v.hidden = !(a === 'Gather fields' || a === 'Load preset');
+	v.placeholder = a === 'Load preset' ? 'preset name' : 'fields, e.g. Pine Tree, Rose';
+}
+$('#ovQuestDoneAction')?.addEventListener('change', (e) => { e.target.dataset.dirty = '1'; questDoneHint(); });
+$('#ovQuestDoneValue')?.addEventListener('input', (e) => { e.target.dataset.dirty = '1'; });
+$('#ovQuestDone')?.addEventListener('submit', (e) => {
+	e.preventDefault();
+	const a = $('#ovQuestDoneAction').value;
+	const v = $('#ovQuestDoneValue').value.replace(/[^\w ,-]/g, '').trim();
+	if (a === 'Load preset' && !v) { $('#ovQuestDoneValue').focus(); return; }
+	runCmd(`set QuestDoneAction ${a}`, '#ovQuestReply');
+	setTimeout(() => runCmd(`set QuestDoneValue ${v || '<blank>'}`, '#ovQuestReply', { onDone: () => { delete $('#ovQuestDoneAction').dataset.dirty; delete $('#ovQuestDoneValue').dataset.dirty; setTimeout(loadConfig, 1000); } }), 1200);
 });
 // show the last Set fields from quests run (also when it is still running) after a reload or on another device
 let questFieldsShown = '';

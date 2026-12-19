@@ -117,6 +117,8 @@ OnMessage(0x5562, nm_RemoteHelpLog, 255)
 OnMessage(0x5563, nm_RemoteExportSettings, 255)
 OnMessage(0x5564, nm_RemoteImportSettings, 255)
 OnMessage(0x5565, nm_RemoteQuestFields, 255)
+OnMessage(0x5566, nm_RemoteGoto, 255)
+global GoNowField := "", GoNowGiver := "", GoNowQuests := 0 ;"go here now" from the dashboard / ?goto
 OnMessage(0x0020, nm_WM_SETCURSOR)
 
 ; set version identifier
@@ -830,7 +832,9 @@ nm_importConfig()
 		, "RileyQuestGatherInterruptCheck", 1
 		, "RileyQuestProgress", "Unknown"
 		, "AutoQuestLoop", 0
-		, "QuestAvoidFields", "")
+		, "QuestAvoidFields", ""
+		, "QuestDoneAction", "Keep gathering"
+		, "QuestDoneValue", "")
 
 	config["Planters"] := Map("LastComfortingField", "None"
 		, "LastRefreshingField", "None"
@@ -12077,10 +12081,10 @@ nm_SetGatherFields(fields){
 }
 ;auto quest loop (Quests tab): while the macro runs, read the quest log every 10 minutes, walk to the quest giver of every
 ;finished quest to hand it in and take the next one, then set the gather fields to what the quests need
-nm_AutoQuestLoop(){
+nm_AutoQuestLoop(force := 0){
 	global QuestGatherField
 	static lastRead := 0, lastVisit := Map()
-	if ((nowUnix() - lastRead) < 600)
+	if (!force && ((nowUnix() - lastRead) < 600))
 		return
 	lastRead := nowUnix()
 	if !(hwnd := GetRobloxHWND())
@@ -12111,16 +12115,90 @@ nm_AutoQuestLoop(){
 	}
 	QuestGatherField := "None"
 	r := nm_QuestNeeds(quests)
-	if !r.fields.Length {
-		nm_QuestState("No quest needs a specific field, gathering your normal fields")
-		return nm_setStatus("Quests", "No quest fields found")
-	}
+	if !r.fields.Length
+		return nm_QuestDoneAction()
+	try FileDelete "settings\questdone_fired.txt"
 	list := ""
 	for i, f in r.fields
 		list .= ((i = 1) ? "" : ", ") f
 	if nm_SetGatherFields(r.fields)
 		nm_setStatus("Quests", "Gather fields set to " list)
 	nm_QuestState("Gathering for your quests: " list)
+}
+;what the quest loop does when no quest needs a field any more (Quests: QuestDoneAction, QuestDoneValue)
+nm_QuestDoneAction(){
+	global QuestDoneAction, QuestDoneValue, FieldDefault
+	switch QuestDoneAction, 0 {
+		case "Gather fields":
+			fields := [], list := ""
+			for f in StrSplit(QuestDoneValue, ",", " `t")
+				for k in FieldDefault
+					if (k = f) {
+						fields.Push(k), list .= ((list = "") ? "" : ", ") k
+						break
+					}
+			if fields.Length {
+				nm_SetGatherFields(fields)
+				nm_QuestState("Quests need nothing now, gathering " list)
+				return nm_setStatus("Quests", "Quests need nothing, gathering " list)
+			}
+		case "Load preset", "Stop macro":
+			;only once, until the quests need a field again (else a preset with the loop on would load over and over)
+			if !FileExist("settings\questdone_fired.txt") {
+				try FileAppend QuestDoneAction " " QuestDoneValue, "settings\questdone_fired.txt"
+				if (QuestDoneAction = "Stop macro") {
+					nm_QuestState("Quests need nothing now, stopping the macro")
+					nm_setStatus("Quests", "Quests need nothing, stopping the macro")
+					return nm_QueueCommand("stop")
+				}
+				if (QuestDoneValue != "") {
+					nm_QuestState("Quests need nothing now, loading preset " QuestDoneValue)
+					nm_setStatus("Quests", "Quests need nothing, loading preset " QuestDoneValue)
+					nm_QueueCommand("preset load " QuestDoneValue)
+					return nm_QueueCommand("start", 25) ;the preset restarts Natro, start again once it is back
+				}
+			}
+	}
+	nm_QuestState("No quest needs a specific field, gathering your normal fields")
+	nm_setStatus("Quests", "No quest fields found")
+}
+;runs a ? command through Status.ahk, like the dashboard does (delay: seconds to wait first)
+nm_QueueCommand(text, delay := 0){
+	DirCreate "settings\slash_queue"
+	id := "dashnm" A_Now A_MSec
+	item := '{"content":"' StrReplace(StrReplace(text, "\", "\\"), '"', '\"') '","id":"' id '","user_id":"","notBefore":' (nowUnix() + delay) '}'
+	name := "settings\slash_queue\" A_Now A_MSec "_" Random(10000, 99999)
+	f := FileOpen(name ".tmp", "w", "UTF-8-RAW"), f.Write(item), f.Close()
+	FileMove name ".tmp", name ".json"
+	Sleep 20
+}
+;"go here now" from Status.ahk (?goto / dashboard): settings\goto_request.txt holds field|<name>, giver|<Polar...>, quests| or cancel|
+nm_RemoteGoto(*){
+	global GoNowField, GoNowGiver, GoNowQuests, FieldDefault
+	Critical
+	try {
+		req := Trim(FileRead("settings\goto_request.txt"), " `r`n`t")
+		FileDelete "settings\goto_request.txt"
+	}
+	catch
+		return 0
+	p := StrSplit(req, "|", , 2)
+	if (p.Length < 2)
+		return 0
+	switch p[1] {
+		case "field":
+			for k in FieldDefault
+				if (k = p[2])
+					GoNowField := k, GoNowGiver := "", GoNowQuests := 0
+		case "giver":
+			if (p[2] ~= "^(Polar|Black|Brown|Bucko|Riley)$")
+				GoNowGiver := p[2], GoNowField := ""
+		case "quests":
+			GoNowQuests := 1
+		case "cancel":
+			GoNowField := "", GoNowGiver := "", GoNowQuests := 0
+	}
+	return 0
 }
 ;saves what the quest loop is doing and the quests it read for the dashboard (settings\dashboard\questloop.json)
 nm_QuestState(step, quests?, nextCheck := -1){
@@ -18187,6 +18265,7 @@ nm_Mondo(){
 	}
 }
 nm_GoGather(){
+	global GoNowField, GoNowGiver, GoNowQuests, AutoQuestLoop
 	global youDied
 		, TCFBKey, AFCFBKey, TCLRKey, AFCLRKey, FwdKey, LeftKey, BackKey, RightKey, RotLeft, RotRight, SC_E, KeyDelay
 		, MoveMethod
@@ -18230,12 +18309,44 @@ nm_GoGather(){
 		if nm_MemoryMatchInterrupt()
 			return
 	}
+	;go here now (dashboard / ?goto): hand in at a quest giver, or check the quests right away
+	if (GoNowGiver != "") {
+		giver := GoNowGiver, GoNowGiver := ""
+		nm_QuestState("Walking to " giver ((giver = "Bucko" || giver = "Riley") ? " Bee" : " Bear") " (asked from the dashboard)")
+		nm_gotoQuestgiver(giver)
+		GoNowQuests := 1
+	}
+	if GoNowQuests {
+		GoNowQuests := 0
+		nm_AutoQuestLoop(1)
+		return
+	}
 	utc_min := FormatTime(A_NowUTC, "m")
 	if(CurrentField="mountain top" && (utc_min>=0 && utc_min<15)) ;mondo dangerzone! skip over this field if possible
 		nm_currentFieldDown()
 	;FIELD OVERRIDES
 	global fieldOverrideReason:="None"
 	loop 1 {
+		;go here now (dashboard / ?goto <field>): gather this field once, first
+		if (GoNowField != "") && FieldDefault.Has(GoNowField) {
+			fieldOverrideReason := "Go now", FieldName := GoNowField, GoNowField := ""
+			FieldPattern := FieldDefault[FieldName]["pattern"]
+			FieldPatternSize := FieldDefault[FieldName]["size"]
+			FieldPatternReps := FieldDefault[FieldName]["width"]
+			FieldPatternShift := FieldDefault[FieldName]["shiftlock"]
+			FieldPatternInvertFB := FieldDefault[FieldName]["invertFB"]
+			FieldPatternInvertLR := FieldDefault[FieldName]["invertLR"]
+			FieldUntilMins := FieldUntilMins1
+			FieldUntilPack := FieldDefault[FieldName]["percent"]
+			FieldReturnType := FieldDefault[FieldName]["convert"]
+			FieldSprinklerLoc := FieldDefault[FieldName]["sprinkler"]
+			FieldSprinklerDist := FieldDefault[FieldName]["distance"]
+			FieldRotateDirection := FieldDefault[FieldName]["camera"]
+			FieldRotateTimes := FieldDefault[FieldName]["turns"]
+			FieldDriftCheck := FieldDefault[FieldName]["drift"]
+			break
+		}
+		GoNowField := ""
 		;boosted field override
 		if(BoostChaserCheck){
 
@@ -18435,7 +18546,7 @@ nm_GoGather(){
 	;close all menus
 	nm_OpenMenu()
 	;reset
-	if(fieldOverrideReason="None" || fieldOverrideReason="Boost") {
+	if(fieldOverrideReason="None" || fieldOverrideReason="Boost" || fieldOverrideReason="Go now") {
 		nm_Reset(2)
 		;check if gathering field is boosted
 		blueBoosterFields:=["Pine Tree", "Bamboo", "Blue Flower", "Stump"]
@@ -18708,6 +18819,10 @@ nm_GoGather(){
 					interruptReason := "Memory Match"
 					break
 				}
+				if ((GoNowField != "") || (GoNowGiver != "") || GoNowQuests) {
+					interruptReason := "Go now"
+					break
+				}
 			}
 			Sleep 50
 		}
@@ -18759,7 +18874,8 @@ nm_GoGather(){
 			nm_findHiveSlot()
 		} ;reset back otherwise
 	}
-	nm_currentFieldDown()
+	if (fieldOverrideReason != "Go now")
+		nm_currentFieldDown()
 	utc_min := FormatTime(A_NowUTC, "m")
 	if(CurrentField="mountain top" && (utc_min>=0 && utc_min<15)) ;mondo dangerzone! skip over this field if possible
 		nm_currentFieldDown()

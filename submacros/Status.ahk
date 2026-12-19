@@ -255,6 +255,8 @@ settings["FieldRotateDirection6"] := {enum: 104, type: "str", section: "Gather",
 settings["FieldRotateDirection7"] := {enum: 105, type: "str", section: "Gather", regex: "i)^(None|Left|Right)$"}
 settings["TokenChaseList"] := {enum: 107, type: "str", section: "Gather", regex: "i)^(<blank>|[A-Za-z0-9 ,]{1,300})$"}
 settings["QuestAvoidFields"] := {enum: 106, type: "str", section: "Quests", regex: "i)^(<blank>|[A-Za-z ,]{1,200})$"}
+settings["QuestDoneAction"] := {enum: 108, type: "str", section: "Quests", regex: "i)^(Keep gathering|Gather fields|Load preset|Stop macro)$"}
+settings["QuestDoneValue"] := {enum: 109, type: "str", section: "Quests", regex: "i)^(<blank>|[\w ,-]{1,200})$"}
 settings["MondoAction"] := {enum: 29, type: "str", section: "Collect", regex: "i)^(Buff|Kill|Tag|Guid)$"}
 settings["AntPassAction"] := {enum: 30, type: "str", section: "Collect", regex: "i)^(Pass|Challenge)$"}
 settings["FieldBooster1"] := {enum: 31, type: "str", section: "Boost", regex: "i)^(None|Blue|Red|Mountain)$"}
@@ -2480,6 +2482,41 @@ nm_command(command)
 				FileAppend id "|" user_id, "settings\questfields_request.txt"
 				PostMessage 0x5565
 				discord.SendEmbed("Reading your quests from the quest log (Natro opens Roblox first if needed). This takes a minute or more, don't use Roblox meanwhile.", 5066239, , , , id)
+			}
+			else
+				discord.SendEmbed("Natro is not open!", 16711731, , , , id)
+		}
+
+		case "goto","go":
+		what := Trim(SubStr(command.content, InStr(command.content, name)+StrLen(name)))
+		static gotoFields := ["Sunflower", "Dandelion", "Mushroom", "Blue Flower", "Clover", "Strawberry", "Spider", "Bamboo", "Pineapple", "Stump", "Cactus", "Pumpkin", "Pine Tree", "Rose", "Mountain Top", "Pepper", "Coconut"]
+		req := "", label := ""
+		if (what ~= "i)^(quests?|check)$")
+			req := "quests|1", label := "check your quests (read the quest log, hand in finished quests)"
+		else if (what ~= "i)^(cancel|stop|none)$")
+			req := "cancel|1", label := "cancel"
+		else if RegExMatch(what, "i)^(polar|black|brown|bucko|riley)\b", &gm)
+			req := "giver|" StrUpper(SubStr(gm[1], 1, 1)) StrLower(SubStr(gm[1], 2)), label := "walk to " SubStr(req, 7) ((SubStr(req, 7) ~= "Bucko|Riley") ? " Bee" : " Bear") " and hand in"
+		else
+			for f in gotoFields
+				if (RegExReplace(f, " ") = RegExReplace(what, "i)\s|field")) {
+					req := "field|" f, label := "gather in " f
+					break
+				}
+		if (req = "")
+			discord.SendEmbed("Use ``" commandPrefix "goto <field>`` (e.g. ``" commandPrefix "goto pine tree``), ``" commandPrefix "goto polar`` (or black, brown, bucko, riley) to hand in a quest, ``" commandPrefix "goto quests`` to check your quests now, or ``" commandPrefix "goto cancel``.", 16711731, , , , id)
+		else
+		{
+			DetectHiddenWindows 1
+			if WinExist("natro_macro ahk_class AutoHotkey")
+			{
+				try FileDelete "settings\goto_request.txt"
+				FileAppend req, "settings\goto_request.txt"
+				PostMessage 0x5566
+				if (label = "cancel")
+					discord.SendEmbed("Cancelled the go-now request.", 5066239, , , , id)
+				else
+					discord.SendEmbed(MacroState = 2 ? "Natro will " label " right away (after the current step)." : "Natro will " label " as soon as you start the macro.", 5066239, , , , id)
 			}
 			else
 				discord.SendEmbed("Natro is not open!", 16711731, , , , id)
