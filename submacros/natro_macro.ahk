@@ -3333,10 +3333,10 @@ MainGui.SetFont("s8 cDefault Norm", "Tahoma")
 MainGui.Add("Text", "x8 y51 w145 h78 vPolarQuestProgress", StrReplace(PolarQuestProgress, "|", "`n"))
 
 (GuiCtrl := MainGui.Add("CheckBox", "x80 y131 vHoneyQuestCheck Disabled Checked" HoneyQuestCheck, "Enable")).Section := "Quests", GuiCtrl.OnEvent("Click", nm_saveConfig)
-MainGui.Add("Text", "x8 y145 w143 h20 vHoneyQuestProgress", StrReplace(HoneyQuestProgress, "|", "`n"))
+MainGui.Add("Text", "x8 y145 w102 h20 vHoneyQuestProgress", StrReplace(HoneyQuestProgress, "|", "`n"))
+MainGui.Add("Button", "x110 y144 w42 h19 vRouteRecorderButton", "Routes").OnEvent("Click", nm_RouteRecorderGui)
 (GuiCtrl := MainGui.Add("CheckBox", "x8 y165 vAutoQuestLoop Disabled Checked" AutoQuestLoop, "Auto Quest Loop")).Section := "Quests", GuiCtrl.OnEvent("Click", nm_saveConfig)
 MainGui.Add("Button", "x110 y165 w10 h15 vAutoQuestLoopHelp Disabled", "?").OnEvent("Click", nm_AutoQuestLoopHelp)
-MainGui.Add("Button", "x122 y164 w31 h17 vRouteRecorderButton", "Routes").OnEvent("Click", nm_RouteRecorderGui)
 
 MainGui.Add("Text", "x8 y184 +BackgroundTrans", "Gather Limit:")
 MainGui.Add("Text", "x+4 y183 w36 h16 0x201 +Center")
