@@ -572,13 +572,14 @@ function renderNow(st, recent) {
 	if (!box) return;
 	const list = recent.filter((r) => r.state !== 'Dashboard');
 	const last = list[list.length - 1];
-	if (!last || st.cls === 'offline') box.innerHTML = `${esc(st.text)}`;
+	if (!last || st.cls === 'offline') { box.innerHTML = `${esc(st.text)}`; $('#ovNowSince').textContent = ''; }
 	else {
 		// how long the macro has been in this state (e.g. gathering this field)
 		let since = last.time;
 		for (let i = list.length - 2; i >= 0 && list[i].state === last.state && list[i].state !== 'Gathering'; i--) since = list[i].time;
 		const field = last.state === 'Gathering' ? fieldOf(last.objective) : null;
-		box.innerHTML = `${esc(field && !last.objective.startsWith('Ended') ? `Gathering in ${field}` : `${last.state}: ${last.objective.split(' - ')[0]}`)} <span class="muted">for ${fmtDur(store.now - since)}</span>`;
+		box.textContent = field && !last.objective.startsWith('Ended') ? `Gathering in ${field}` : `${last.state}: ${last.objective.split(' - ')[0]}`;
+		$('#ovNowSince').textContent = `for ${fmtDur(store.now - since)}`;
 	}
 	const s = store.samples[store.samples.length - 1];
 	const fresh = s && store.now - s.t < 180;
@@ -971,6 +972,7 @@ function renderGreeting(st) {
 	const h = new Date().getHours();
 	const part = h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
 	$('#greeting').innerHTML = `${part}, <span>beekeeper</span>`;
+	$('#today').textContent = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
 }
 function badge(text, cls) { return `<span class="badge ${cls}">${esc(text)}</span>`; }
 function renderStatusTable(st) {
@@ -1060,7 +1062,22 @@ document.addEventListener('click', (e) => {
 	runCmd(cmd, b.dataset.out || null, { onDone: (items) => { if (/^clip/.test(cmd) && items.some((it) => it.type === 'video')) loadClips(); if (/^(planter|questfields?)\b/.test(cmd)) setTimeout(loadConfig, 1500); } });
 });
 // the Quests card shows the saved quest progress itself, so Refresh only reloads it (no duplicate text reply)
-$('#ovQuestRefresh').addEventListener('click', () => { $('#ovQuestReply').innerHTML = ''; loadConfig(); });
+$('#ovQuestRefresh')?.addEventListener('click', () => { $('#ovQuestReply').innerHTML = ''; loadConfig(); });
+
+// quests: Natro reads the quest log, then the card refreshes; the bot's text answer is not needed here
+$('#ovQuestRead').addEventListener('click', () => {
+	const b = $('#ovQuestRead'), msg = $('#ovQuestMsg');
+	b.disabled = true;
+	msg.textContent = 'Reading the quest log…';
+	$('#ovQuestReply').innerHTML = '';
+	runCmd('quests', null, { onDone: (items) => {
+		const err = items.find((i) => i.color === 16711731);
+		msg.textContent = err ? (err.text || '').replace(/[`*]/g, '').split('\n')[0] : `updated ${fmtClock(Date.now() / 1000)}`;
+		setTimeout(loadConfig, 1000);
+		b.disabled = false;
+	} });
+	setTimeout(() => { b.disabled = false; }, 60000);
+});
 
 /* commands page */
 const CMD_CHIPS = ['help', 'planters', 'timers', 'quests', 'report', 'preset list', 'get FieldName1', 'screenshot', 'log'];

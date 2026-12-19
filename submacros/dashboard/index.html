@@ -58,58 +58,60 @@
 		<section class="page" id="page-overview">
 			<div class="hello">
 				<div>
+					<p class="eyebrow" id="today">Today</p>
 					<h1 id="greeting">Hello</h1>
 					<p class="activity" id="activity">Waiting for the macro…</p>
 				</div>
 				<div class="hello-actions">
 					<a class="btn" href="#commands">Run a command</a>
-					<a class="btn" href="#control">Remote control</a>
+					<a class="btn ok" href="#control">Remote control</a>
 				</div>
 			</div>
 			<div class="stats" id="ovTiles"></div>
-			<div class="grid side-split">
-				<div class="card now">
-					<div class="now-main"><span class="eyebrow">Right now</span><div id="ovNow">–</div>
-						<div class="honeyshot" id="ovHoneyShot" hidden><img id="ovHoneyImg" alt="Honey and backpack bar from Roblox"></div></div>
-					<div class="now-side">
-						<div><span class="muted">Backpack</span><div class="meter"><div id="ovBackpack"></div></div><span id="ovBackpackTxt" class="small">–</span></div>
-						<div><span class="muted">Active buffs</span><div class="chips" id="ovBuffs"></div></div>
+			<div class="ov-layout">
+				<div class="ov-main">
+					<div class="card now">
+						<div class="card-head"><h2>Right now</h2><span class="muted" id="ovNowSince"></span></div>
+						<div id="ovNow" class="now-text">–</div>
+						<div class="honeyshot" id="ovHoneyShot" hidden><img id="ovHoneyImg" alt="Honey and backpack bar from Roblox"></div>
+						<div class="now-side">
+							<div><span class="muted">Backpack</span><div class="meter"><div id="ovBackpack"></div></div><span id="ovBackpackTxt" class="small">–</span></div>
+							<div><span class="muted">Active buffs</span><div class="chips" id="ovBuffs"></div></div>
+						</div>
+					</div>
+					<div class="card">
+						<div class="card-head"><h2 id="ovHoneyTitle">Honey</h2><span class="muted" id="ovHoneyNote"></span></div>
+						<div class="chart" id="ovHoneyChart"></div>
+					</div>
+					<div class="card">
+						<div class="card-head"><h2>Recent activity</h2><span><button type="button" class="linkbtn" id="feedJump" hidden>Jump to newest ↓</button> <a href="#log" class="muted">Full log</a></span></div>
+						<ul class="feed" id="ovFeed"></ul>
 					</div>
 				</div>
-				<div class="card">
-					<div class="card-head"><h2>Status</h2></div>
-					<table class="table status-table" id="ovStatus"></table>
-				</div>
-			</div>
-			<div class="grid two">
-				<div class="card">
-					<div class="card-head"><h2 id="ovHoneyTitle">Honey</h2><span class="muted" id="ovHoneyNote"></span></div>
-					<div class="chart" id="ovHoneyChart"></div>
-				</div>
-				<div class="card">
-					<div class="card-head"><h2>Recent activity</h2><span><button type="button" class="linkbtn" id="feedJump" hidden>Jump to newest ↓</button> <a href="#log" class="muted">Full log</a></span></div>
-					<ul class="feed" id="ovFeed"></ul>
-				</div>
-			</div>
-			<div class="grid three">
-				<div class="card">
-					<div class="card-head"><h2>Planters</h2><a href="#planters" class="muted">Manage</a></div>
-					<div id="ovPlanters"></div>
-				</div>
-				<div class="card">
-					<div class="card-head"><h2>Nectars</h2><span class="muted">latest reading</span></div>
-					<div id="ovNectars"></div>
-				</div>
-				<div class="card">
-					<div class="card-head"><h2>Gather fields</h2><a href="#settings" class="muted">Change</a></div>
-					<ol class="fields" id="ovFields"></ol>
+				<div class="ov-side">
+					<div class="card">
+						<div class="card-head"><h2>Status</h2></div>
+						<table class="table status-table" id="ovStatus"></table>
+					</div>
+					<div class="card">
+						<div class="card-head"><h2>Planters</h2><a href="#planters" class="muted">Manage</a></div>
+						<div id="ovPlanters"></div>
+					</div>
+					<div class="card">
+						<div class="card-head"><h2>Gather fields</h2><a href="#settings" class="muted">Change</a></div>
+						<ol class="fields" id="ovFields"></ol>
+					</div>
+					<div class="card">
+						<div class="card-head"><h2>Nectars</h2><span class="muted">latest reading</span></div>
+						<div id="ovNectars"></div>
+					</div>
 				</div>
 			</div>
 			<div class="card">
-				<div class="card-head"><h2>Quests</h2><span><span class="muted">from the last quest log reading</span> <button type="button" class="ghost sm" id="ovQuestRefresh">Refresh</button> <button type="button" class="ghost sm" data-cmd="questfields" data-out="#ovQuestReply" data-confirm="Read your quests in Roblox, send a screenshot and set your gather fields to what the quests need? Natro opens Roblox first if needed. Stop the macro first.">Set fields from quests</button></span></div>
+				<div class="card-head"><h2>Quests</h2><span class="row tight"><span class="muted" id="ovQuestMsg">from the last quest log reading</span><button type="button" class="btn sm" id="ovQuestRead">Read now</button><button type="button" class="btn sm" data-cmd="questfields" data-out="#ovQuestReply" data-confirm="Read your quests in Roblox, send a screenshot and set your gather fields to what the quests need? Natro opens Roblox first if needed. Stop the macro first.">Set fields from quests</button></span></div>
 				<div class="quests" id="ovQuests"></div>
 				<div class="reply-box" id="ovQuestReply"></div>
-				<div class="ph-actions" style="margin-top:10px"><button type="button" class="btn ok" data-cmd="start" data-out="#ovQuestReply">Start macro</button><span class="muted small">starts gathering the fields set from your quests</span></div>
+				<div class="ph-actions" style="margin-top:12px"><button type="button" class="btn ok" data-cmd="start" data-out="#ovQuestReply">Start macro</button><span class="muted small">starts gathering the fields set from your quests</span></div>
 			</div>
 		</section>
 
