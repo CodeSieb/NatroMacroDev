@@ -11851,6 +11851,8 @@ nm_ReadQuestLog(hwnd, shot := ""){
 		if (text = last) ;the end of the quest log
 			break
 		last := text
+		if (A_Index > 1)
+			lines.Push("--- page ---")
 		for l in page
 			lines.Push(l)
 		MouseMove windowX+30, windowY+offsetY+200, 5
@@ -11880,7 +11882,7 @@ nm_QuestNorm(str) => RegExReplace(StrReplace(StrReplace(StrReplace(StrLower(str)
 ;the giver of a quest from its normalized title ("polarbearstrawberryskewers" or just "strawberryskewers")
 nm_QuestGiverOf(norm){
 	global PolarBear, BlackBear, BuckoBee, RileyBee
-	static givers := [["polarbear", "Polar"], ["blackbear", "Black"], ["brownbear", "Brown"], ["bucko", "Bucko"], ["riley", "Riley"]]
+	static givers := [["polarbear", "Polar"], ["blackbear", "Black"], ["brownbear", "Brown"], ["bucko", "Bucko"], ["riley", "Riley"], ["honeybee", "Honey"]]
 	for g in givers
 		if InStr(norm, g[1])
 			return g[2]
@@ -11903,23 +11905,37 @@ nm_ParseQuestLog(lines){
 			split.Push(part)
 	for line in split {
 		line := Trim(line)
-		if (line = "")
+		if (line = "--- page ---") { ;the next page of the quest log: it starts somewhere in a quest we already read
+			if IsObject(q)
+				q.text .= "¦ "
+			q := "", fresh := 1
 			continue
+		}
+		;"Complete! Talk to Black Bear." means the quest is done and who to hand it in to, it is not a task
+		talk := ""
+		if RegExMatch(line, "i)\bTalk\s+to\s+(?:the\s+)?([A-Za-z]+)\s*(?:Bear|Bee)\b\.?", &tm)
+			talk := StrUpper(SubStr(tm[1], 1, 1)) StrLower(SubStr(tm[1], 2)), line := Trim(StrReplace(line, tm[0]))
+		if (line = "") {
+			if (talk != "") && IsObject(q) && (q.giver = "") && (talk ~= "^(Polar|Black|Brown|Bucko|Riley|Honey)$")
+				q.giver := talk
+			continue
+		}
 		if (StrLen(nm_QuestNorm(line)) < 5) && !(line ~= "\d") ;OCR junk from icons, like "eau"
 			continue
 		knownTitle := (line ~= "i)^(Polar|Black|Brown|Mother|Science|Panda|Dapper|Spirit|Stick|Gummy|Onett|Bee|Bucko|Riley|Honey)\s*(Bear|Bee)?\s*:") || (nm_QuestNorm(line) = "ongoingprogress")
 		if (knownTitle || (fresh && !(line ~= "\d") && !(RegExReplace(line, "^(?:[^A-Za-z0-9]+|[Il|]\s+)+") ~= "i)^(?:" verbs "|Compl[eo]te|Field|Pollen|Patch|Forest)\b"))) {
-			norm := nm_QuestNorm(line), giver := nm_QuestGiverOf(norm)
-			q := {title: line, giver: giver, text: ""}
-			if byTitle.Has(norm) ;seen again further down: the later reading replaces it
-				quests[byTitle[norm]] := q
+			norm := nm_QuestNorm(line)
+			if byTitle.Has(norm) ;read again on the next page (the pages overlap): add to it, the same tasks are skipped later
+				q := quests[byTitle[norm]], q.text .= "¦ "
 			else
-				quests.Push(q), byTitle[norm] := quests.Length
+				quests.Push(q := {title: line, giver: nm_QuestGiverOf(norm), text: ""}), byTitle[norm] := quests.Length
 			fresh := 0
 			continue
 		}
-		if !IsObject(q)
+		if !IsObject(q) ;the top of a page, before its first title: those tasks were already read with their title on the page before
 			quests.Push(q := {title: "", giver: "", text: ""})
+		if (talk != "") && (q.giver = "") && (talk ~= "^(Polar|Black|Brown|Bucko|Riley|Honey)$")
+			q.giver := talk
 		q.text .= line " "
 		fresh := (line ~= "i)(\d[\d.,]*\s*/\s*\d[\d.,]*|Compl[eo]te)\W*$") ? 1 : 0
 	}
@@ -11928,27 +11944,43 @@ nm_ParseQuestLog(lines){
 	;and glue the next quest's title into the text ("Talk to Panda Bear. Picking Out Pineapples Raise a Bee to Level 7")
 	all := []
 	for q in quests {
-		all.Push(q), q.items := [], seen := Map(), pos := 1, start := 1, cq := q
+		all.Push(q), q.items := [], pos := 1, start := 1, cq := q
 		while (pos := RegExMatch(q.text, "i)(\d[\d.,]*)\s*/\s*(\d[\d.,]*)|Compl[eo]te", &m, pos)) {
 			desc := SubStr(q.text, start, pos - start)
 			pos += m.Len, start := pos
+			if (p := InStr(desc, "¦", , -1)) ;text before a page break has no progress of its own; after it we are back in this quest
+				desc := SubStr(desc, p + 1), cq := q
 			cur := RegExReplace(m[1], "\D"), total := RegExReplace(m[2], "\D")
 			done := (m[1] = "") || ((cur != "") && (total != "") && ((cur + 0) >= (total + 0)))
 			desc := RegExReplace(desc, "[.!;]\s+", "`n")
 			desc := RegExReplace(desc, "(?<=\S)\s+(?=(?:" verbs ")\b)", "`n") ;case sensitive: task verbs start with a capital
+			parts := [], lastTitle := 0
 			for seg in StrSplit(desc, "`n") {
-				seg := Trim(RegExReplace(Trim(seg), "^(?:[^A-Za-z0-9]+|[Il|]\s+|[a-z]{1,4}\s+)+"), " .,!:;`t")
+				seg := RegExReplace(Trim(seg), "^eed\b", "Feed") ;OCR often loses the F
+				seg := Trim(RegExReplace(seg, "^(?:[^A-Za-z0-9]+|[Il|]\s+|[a-z]{1,4}\s+)+"), " .,!:;`t")
 				if (seg = "")
 					continue
-				if (seg ~= "^(?:" verbs ")\b") {
-					norm := nm_QuestNorm(seg)
-					if seen.Has(norm)
-						continue
-					seen[norm] := 1
-					cq.items.Push({text: norm, label: seg, cur: cur, total: total, done: done})
-				}
+				if (seg ~= "^(?:" verbs ")\b")
+					parts.Push({seg: seg, task: 1})
 				else if !(seg ~= "\d") && (seg ~= "^[A-Z]\S*\s+\S") && (StrLen(nm_QuestNorm(seg)) >= 6) ;a quest title: the tasks after it are that quest's
-					all.Push(cq := {title: seg, giver: nm_QuestGiverOf(nm_QuestNorm(seg)), text: "", items: []}), seen := Map()
+					parts.Push({seg: seg, task: 0}), lastTitle := parts.Length
+			}
+			for i, part in parts {
+				if !part.task {
+					all.Push(cq := {title: part.seg, giver: nm_QuestGiverOf(nm_QuestNorm(part.seg)), text: "", items: []})
+					continue
+				}
+				norm := nm_QuestNorm(part.seg), dup := 0
+				for it in cq.items
+					if (it.text = norm)
+						dup := 1
+				if dup
+					continue
+				;tasks before a quest title that OCR glued in did not get their progress read: unknown, so not done
+				if (i < lastTitle)
+					cq.items.Push({text: norm, label: part.seg, cur: "", total: "", done: 0})
+				else
+					cq.items.Push({text: norm, label: part.seg, cur: cur, total: total, done: done})
 			}
 		}
 	}
@@ -11994,8 +12026,8 @@ nm_ParseQuestLog(lines){
 		}
 	}
 	quests := []
-	for q in all ;quests with no tasks are misread lines, not quests
-		if q.items.Length
+	for q in all ;quests with no tasks are misread lines, untitled ones are the top of a page, read before with their title
+		if q.items.Length && (q.title != "")
 			quests.Push(q)
 	for q in quests {
 		q.done := (q.items.Length > 0)
@@ -12111,11 +12143,11 @@ nm_AutoQuestLoop(force := 0){
 	turnedIn := 0
 	for q in quests {
 		;Black and Brown Bear give a new quest only once an hour
-		wait := ((q.giver = "Black") || (q.giver = "Brown")) ? 3600 : 900
+		wait := ((q.giver = "Black") || (q.giver = "Brown")) ? 3600 : 900 ;Honey Bee: once per quest too
 		if (q.done && (q.giver != "") && ((nowUnix() - lastVisit.Get(q.giver, 0)) > wait)) {
 			lastVisit[q.giver] := nowUnix()
 			nm_setStatus("Quests", "Handing in " q.title)
-			nm_QuestState("Walking to " q.giver ((q.giver = "Bucko" || q.giver = "Riley") ? " Bee" : " Bear") " to hand in " q.title)
+			nm_QuestState("Walking to " q.giver ((q.giver ~= "^(Bucko|Riley|Honey)$") ? " Bee" : " Bear") " to hand in " q.title)
 			nm_gotoQuestgiver(q.giver)
 			turnedIn++
 		}
@@ -12212,7 +12244,7 @@ nm_RemoteGoto(*){
 				if (k = p[2])
 					GoNowField := k, GoNowGiver := "", GoNowQuests := 0
 		case "giver":
-			if (p[2] ~= "^(Polar|Black|Brown|Bucko|Riley)$")
+			if (p[2] ~= "^(Polar|Black|Brown|Bucko|Riley|Honey)$")
 				GoNowGiver := p[2], GoNowField := ""
 		case "quests":
 			GoNowQuests := 1
@@ -18320,7 +18352,7 @@ nm_GoGather(){
 	;go here now (dashboard / ?goto): hand in at a quest giver, or check the quests right away
 	if (GoNowGiver != "") {
 		giver := GoNowGiver, GoNowGiver := ""
-		nm_QuestState("Walking to " giver ((giver = "Bucko" || giver = "Riley") ? " Bee" : " Bear") " (asked from the dashboard)")
+		nm_QuestState("Walking to " giver ((giver ~= "^(Bucko|Riley|Honey)$") ? " Bee" : " Bear") " (asked from the dashboard)")
 		nm_gotoQuestgiver(giver)
 		GoNowQuests := 1
 	}

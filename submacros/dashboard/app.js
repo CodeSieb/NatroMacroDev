@@ -770,7 +770,7 @@ function renderQuestLog(ql) {
 	return ql.quests.map((qu) => {
 		const items = qu.items || [];
 		const done = items.filter((it) => it.done == 1).length;
-		const giver = qu.giver ? `${qu.giver} ${/^(Bucko|Riley)$/.test(qu.giver) ? 'Bee' : 'Bear'}` : '';
+		const giver = qu.giver ? `${qu.giver} ${/^(Bucko|Riley|Honey)$/.test(qu.giver) ? 'Bee' : 'Bear'}` : '';
 		const rows = items.map((it) => {
 			const field = it.done == 1 ? '' : questField(it.label || '');
 			const go = field ? `<button type="button" class="btn xs" data-cmd="goto ${esc(field.toLowerCase())}" data-out="#ovQuestReply" title="Gather ${esc(field)} now">Go</button>` : '';
