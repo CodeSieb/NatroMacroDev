@@ -736,7 +736,7 @@ function renderQuests() {
 		cards.push(`<div class="quest"><div class="quest-head"><b>${esc(name)}</b>${on ? '' : ' <span class="muted small">(turned off)</span>'}<span class="muted small">${done}/${lines.length}</span></div>
 			${title ? `<div class="meta">${esc(title)}</div>` : ''}<ul>${steps.join('')}</ul></div>`);
 	}
-	$('#ovQuests').innerHTML = cards.length ? cards.join('') : '<div class="empty">No quests to show. Turn on quests in Natro\'s Quests tab, and the macro reads their progress while it runs.</div>';
+	$('#ovQuests').innerHTML = cards.length ? cards.join('') : '<div class="empty">No quests to show yet. Press Set fields from quests (with the macro stopped) to read them from the quest log now, or turn on quests in Natro\'s Quests tab so the macro reads them while it runs.</div>';
 }
 
 function renderAnalytics() {
@@ -1057,8 +1057,10 @@ document.addEventListener('click', (e) => {
 	b.disabled = true;
 	setTimeout(() => { b.disabled = false; }, 1500);
 	const cmd = b.dataset.cmd;
-	runCmd(cmd, b.dataset.out || null, { onDone: (items) => { if (/^clip/.test(cmd) && items.some((it) => it.type === 'video')) loadClips(); if (/^planter/.test(cmd)) setTimeout(loadConfig, 1500); } });
+	runCmd(cmd, b.dataset.out || null, { onDone: (items) => { if (/^clip/.test(cmd) && items.some((it) => it.type === 'video')) loadClips(); if (/^(planter|questfields?)\b/.test(cmd)) setTimeout(loadConfig, 1500); } });
 });
+// the Quests card shows the saved quest progress itself, so Refresh only reloads it (no duplicate text reply)
+$('#ovQuestRefresh').addEventListener('click', () => { $('#ovQuestReply').innerHTML = ''; loadConfig(); });
 
 /* commands page */
 const CMD_CHIPS = ['help', 'planters', 'timers', 'quests', 'report', 'preset list', 'get FieldName1', 'screenshot', 'log'];
