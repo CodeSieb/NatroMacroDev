@@ -514,10 +514,38 @@ const STAT_ICONS = {
 	bolt: '<path d="M13 3L4 14h7l-1 7 9-11h-7z"/>',
 	clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'
 };
-// big number with a small breakdown under it
+// big number with a small breakdown under it; built once, later only the text changes (no flicker),
+// and the big number rolls its digits like an odometer
 function statCards(el, list) {
-	el.innerHTML = list.map((c) => `<div class="stat"><div class="stat-top"><span class="eyebrow">${esc(c.label)}</span><span class="stat-ico"><svg viewBox="0 0 24 24">${STAT_ICONS[c.icon]}</svg></span></div>
-		<div class="value">${esc(c.value)}</div><dl>${c.rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl></div>`).join('');
+	const key = list.map((c) => c.label + '|' + c.rows.map((r) => r[0]).join(',')).join(';');
+	if (el.dataset.key !== key) {
+		el.dataset.key = key;
+		el.innerHTML = list.map((c) => `<div class="stat"><div class="stat-top"><span class="eyebrow">${esc(c.label)}</span><span class="stat-ico"><svg viewBox="0 0 24 24">${STAT_ICONS[c.icon]}</svg></span></div>
+			<div class="value"></div><dl>${c.rows.map(([k]) => `<dt>${esc(k)}</dt><dd></dd>`).join('')}</dl></div>`).join('');
+	}
+	list.forEach((c, i) => {
+		const card = el.children[i];
+		odometer(card.querySelector('.value'), String(c.value));
+		card.querySelectorAll('dd').forEach((dd, j) => { const v = String(c.rows[j][1]); if (dd.textContent !== v) dd.textContent = v; });
+	});
+}
+const DIGIT_STRIP = Array.from({ length: 10 }, (_, d) => `<span>${d}</span>`).join('');
+function odometer(el, text) {
+	if (el.dataset.v === text) return;
+	const shape = text.replace(/\d/g, '0');
+	if (el.dataset.shape !== shape) {
+		el.dataset.shape = shape;
+		el.setAttribute('aria-label', text);
+		el.innerHTML = [...text].map((ch) => /\d/.test(ch) ? `<span class="odo" aria-hidden="true"><span class="odo-strip">${DIGIT_STRIP}</span></span>` : `<span aria-hidden="true">${esc(ch)}</span>`).join('');
+		el.offsetWidth; // start from 0 so the first value rolls in too
+	}
+	el.dataset.v = text;
+	el.setAttribute('aria-label', text);
+	let i = 0;
+	for (const ch of text) {
+		const node = el.children[i++];
+		if (/\d/.test(ch)) node.firstChild.style.transform = `translateY(${-ch * 10}%)`;
+	}
 }
 function tiles(el, list) {
 	el.innerHTML = list.map((t) => `<div class="tile"><div class="label">${esc(t.label)}</div><div class="value">${esc(t.value)}</div>${t.sub ? `<div class="sub">${esc(t.sub)}</div>` : ''}</div>`).join('');

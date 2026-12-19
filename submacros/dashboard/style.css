@@ -565,3 +565,10 @@ select option { background: var(--surface-solid); color: var(--text); }
 .state.bat.running { color: var(--good); } .state.bat.paused { color: var(--warning); } .state.bat.offline { color: var(--critical); }
 .state.bat.running .dot { animation: none; }
 @media (max-width: 860px) { .state.bat { flex: none; } }
+
+/* odometer digits on the stat cards */
+.stat .value { color: var(--text); background: none; -webkit-background-clip: border-box; background-clip: border-box; display: flex; line-height: 1.15; height: 1.15em; overflow: hidden; }
+.odo { display: inline-block; height: 1.15em; overflow: hidden; }
+.odo-strip { display: flex; flex-direction: column; transition: transform 0.9s cubic-bezier(0.2, 0.9, 0.2, 1); }
+.odo-strip span { height: 1.15em; display: block; text-align: center; }
+.stat .value > span:not(.odo) { white-space: pre; }
