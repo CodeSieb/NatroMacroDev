@@ -12136,35 +12136,47 @@ nm_SetGatherFields(fields){
 ;finished quest to hand it in and take the next one, then set the gather fields to what the quests need
 nm_AutoQuestLoop(force := 0){
 	global QuestGatherField
-	static lastRead := 0, lastVisit := Map()
+	static lastRead := 0, visits := "settings\dashboard\questloop_visits.ini"
 	if (!force && ((nowUnix() - lastRead) < 600))
 		return
 	lastRead := nowUnix()
 	if !(hwnd := GetRobloxHWND())
 		return
-	nm_setStatus("Quests", "Reading the quest log")
 	nm_QuestState("Reading the quest log", , lastRead + 600)
 	lines := []
 	try lines := nm_ReadQuestLog(hwnd)
 	quests := nm_ParseQuestLog(lines)
 	nm_QuestState("Read the quest log", quests)
-	turnedIn := 0
+	;hand-ins are remembered in a file, so a restart (update, Go now) doesn't walk to the same bear again
+	DirCreate "settings\dashboard"
+	handed := []
 	for q in quests {
+		if !(q.done && (q.giver != ""))
+			continue
 		;Black and Brown Bear give a new quest only once an hour
-		wait := ((q.giver = "Black") || (q.giver = "Brown")) ? 3600 : 900 ;Honey Bee: once per quest too
-		if (q.done && (q.giver != "") && ((nowUnix() - lastVisit.Get(q.giver, 0)) > wait)) {
-			lastVisit[q.giver] := nowUnix()
-			nm_setStatus("Quests", "Handing in " q.title)
-			nm_QuestState("Walking to " q.giver ((q.giver ~= "^(Bucko|Riley|Honey)$") ? " Bee" : " Bear") " to hand in " q.title)
-			nm_gotoQuestgiver(q.giver)
-			turnedIn++
-		}
+		wait := ((q.giver = "Black") || (q.giver = "Brown")) ? 3600 : 900
+		if ((nowUnix() - IniRead(visits, "Giver", q.giver, 0)) < wait)
+			continue
+		;a quest that was still there after walking to its giver: the hand-in didn't work, try again in 2 hours only
+		if ((nowUnix() - IniRead(visits, "Failed", nm_QuestNorm(q.title), 0)) < 7200)
+			continue
+		IniWrite nowUnix(), visits, "Giver", q.giver
+		nm_setStatus("Quests", "Handing in " q.title)
+		nm_QuestState("Walking to " q.giver ((q.giver ~= "^(Bucko|Riley|Honey)$") ? " Bee" : " Bear") " to hand in " q.title)
+		nm_gotoQuestgiver(q.giver)
+		handed.Push(q)
 	}
-	if turnedIn {
+	if handed.Length {
 		nm_QuestState("Reading the new quests")
 		try lines := nm_ReadQuestLog(GetRobloxHWND())
 		quests := nm_ParseQuestLog(lines)
 		nm_QuestState("Read the quest log", quests)
+		for h in handed
+			for q in quests
+				if (q.done && (nm_QuestNorm(q.title) = nm_QuestNorm(h.title))) {
+					IniWrite nowUnix(), visits, "Failed", nm_QuestNorm(h.title)
+					nm_setStatus("Quests", "Could not hand in " h.title ", trying again in 2 hours")
+				}
 	}
 	QuestGatherField := "None"
 	r := nm_QuestNeeds(quests)
@@ -12177,6 +12189,14 @@ nm_AutoQuestLoop(force := 0){
 	if nm_SetGatherFields(r.fields)
 		nm_setStatus("Quests", "Gather fields set to " list)
 	nm_QuestState("Gathering for your quests: " list)
+}
+;a quest loop status for Discord / the activity list, only when it changed (the loop runs every 10 minutes)
+nm_QuestStatusOnce(text){
+	static last := ""
+	if (text = last)
+		return
+	last := text
+	nm_setStatus("Quests", text)
 }
 ;what the quest loop does when no quest needs a field any more (Quests: QuestDoneAction, QuestDoneValue)
 nm_QuestDoneAction(){
@@ -12193,7 +12213,7 @@ nm_QuestDoneAction(){
 			if fields.Length {
 				nm_SetGatherFields(fields)
 				nm_QuestState("Quests need nothing now, gathering " list)
-				return nm_setStatus("Quests", "Quests need nothing, gathering " list)
+				return nm_QuestStatusOnce("Quests need nothing, gathering " list)
 			}
 		case "Load preset", "Stop macro":
 			;only once, until the quests need a field again (else a preset with the loop on would load over and over)
@@ -12201,19 +12221,19 @@ nm_QuestDoneAction(){
 				try FileAppend QuestDoneAction " " QuestDoneValue, "settings\questdone_fired.txt"
 				if (QuestDoneAction = "Stop macro") {
 					nm_QuestState("Quests need nothing now, stopping the macro")
-					nm_setStatus("Quests", "Quests need nothing, stopping the macro")
+					nm_QuestStatusOnce("Quests need nothing, stopping the macro")
 					return nm_QueueCommand("stop")
 				}
 				if (QuestDoneValue != "") {
 					nm_QuestState("Quests need nothing now, loading preset " QuestDoneValue)
-					nm_setStatus("Quests", "Quests need nothing, loading preset " QuestDoneValue)
+					nm_QuestStatusOnce("Quests need nothing, loading preset " QuestDoneValue)
 					nm_QueueCommand("preset load " QuestDoneValue)
 					return nm_QueueCommand("start", 25) ;the preset restarts Natro, start again once it is back
 				}
 			}
 	}
 	nm_QuestState("No quest needs a specific field, gathering your normal fields")
-	nm_setStatus("Quests", "No quest fields found")
+	nm_QuestStatusOnce("No quest fields found")
 }
 ;runs a ? command through Status.ahk, like the dashboard does (delay: seconds to wait first)
 nm_QueueCommand(text, delay := 0){
