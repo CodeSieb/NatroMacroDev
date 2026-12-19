@@ -47,7 +47,7 @@ class discord
 		try DirCreate "settings\dashboard\replies"
 		SplitPath filename, , , &ext
 		ext := RegExReplace(ext, "[^\w]")
-		name := this.capture "_" A_TickCount (this.captured.Length + 1) "." ; unique, follow-ups reuse the id ((ext != "") ? ext : (pBitmap ? "png" : "bin"))
+		name := this.capture "_" A_TickCount (this.captured.Length + 1) "." ((ext != "") ? ext : (pBitmap ? "png" : "bin")) ; unique, follow-ups reuse the id
 		path := "settings\dashboard\replies\" name
 		try
 		{
@@ -131,7 +131,7 @@ class discord
 		SplitPath filepath, &file, , &ext
 		ext := StrUpper(ext)
 		params := []
-		(replyID > 0) && params.Push(Map("name","payload_json","content-type","application/json","content",'{"allowed_mentions": {"parse": []}, "message_reference": {"message_id": "' replyID '", "fail_if_not_exists": false}}'))
+		(replyID != "" && replyID != 0) && params.Push(Map("name","payload_json","content-type","application/json","content",'{"allowed_mentions": {"parse": []}, "message_reference": {"message_id": "' replyID '", "fail_if_not_exists": false}}'))
 		params.Push(Map("name","files[0]","filename",file,"content-type",MimeTypes.Has(ext) ? MimeTypes[ext] : "application/octet-stream","file",filepath))
 		this.CreateFormData(&postdata, &contentType, params)
 		this.SendMessageAPI(postdata, contentType)
@@ -144,7 +144,7 @@ class discord
 	static SendImage(pBitmap, imgname:="image.png", replyID:=0)
 	{
 		params := []
-		(replyID > 0) && params.Push(Map("name","payload_json","content-type","application/json","content",'{"allowed_mentions": {"parse": []}, "message_reference": {"message_id": "' replyID '", "fail_if_not_exists": false}}'))
+		(replyID != "" && replyID != 0) && params.Push(Map("name","payload_json","content-type","application/json","content",'{"allowed_mentions": {"parse": []}, "message_reference": {"message_id": "' replyID '", "fail_if_not_exists": false}}'))
 		params.Push(Map("name","files[0]","filename",imgname,"content-type","image/png","pBitmap",pBitmap))
 		this.CreateFormData(&postdata, &contentType, params)
 		this.SendMessageAPI(postdata, contentType)
