@@ -11860,11 +11860,24 @@ nm_ReadQuestLog(hwnd, shot := ""){
 }
 ;letters only, lower case, with the usual OCR mix-ups (0/o, 1/l, 5/s) fixed
 nm_QuestNorm(str) => RegExReplace(StrReplace(StrReplace(StrReplace(StrLower(str), "0", "o"), "1", "l"), "5", "s"), "[^a-z]")
+;the giver of a quest from its normalized title ("polarbearstrawberryskewers" or just "strawberryskewers")
+nm_QuestGiverOf(norm){
+	global PolarBear, BlackBear, BuckoBee, RileyBee
+	static givers := [["polarbear", "Polar"], ["blackbear", "Black"], ["brownbear", "Brown"], ["bucko", "Bucko"], ["riley", "Riley"]]
+	for g in givers
+		if InStr(norm, g[1])
+			return g[2]
+	for g, quests_ in Map("Polar", PolarBear, "Black", BlackBear, "Bucko", BuckoBee, "Riley", RileyBee)
+		for name in quests_
+			if (nm_QuestNorm(name) = norm)
+				return g
+	return ""
+}
 ;groups quest log lines into quests: [{title, giver, done, items: [{text, cur, total, done}]}]
 ;a title is a line without numbers that comes right after the progress of the previous quest line and isn't a task
 nm_ParseQuestLog(lines){
 	global PolarBear, BlackBear, BuckoBee, RileyBee
-	static givers := [["polarbear", "Polar"], ["blackbear", "Black"], ["brownbear", "Brown"], ["bucko", "Bucko"], ["riley", "Riley"]]
+	static verbs := "Collect|Defeat|Discover|Use|Feed|Kill|Craft|Make|Gather|Get|Obtain|Earn|Hatch|Talk|Raise|Find|Plant|Harvest|Bring|Give|Visit|Destroy|Beat|Buy|Claim|Upgrade"
 	quests := [], byTitle := Map(), q := "", fresh := 1
 	;OCR sometimes puts a quest title on the same line as the text before it: split those lines
 	split := []
@@ -11878,21 +11891,8 @@ nm_ParseQuestLog(lines){
 		if (StrLen(nm_QuestNorm(line)) < 5) && !(line ~= "\d") ;OCR junk from icons, like "eau"
 			continue
 		knownTitle := (line ~= "i)^(Polar|Black|Brown|Mother|Science|Panda|Dapper|Spirit|Stick|Gummy|Onett|Bee|Bucko|Riley|Honey)\s*(Bear|Bee)?\s*:") || (nm_QuestNorm(line) = "ongoingprogress")
-		if (knownTitle || (fresh && !(line ~= "\d") && !(line ~= "i)^(Collect|Defeat|Kill|Use|Feed|Discover|Craft|Make|Gather|Get|Obtain|Earn|Hatch|Compl[eo]te|Field|Pollen|Patch|Forest)\b"))) {
-			norm := nm_QuestNorm(line), giver := ""
-			for g in givers
-				if InStr(norm, g[1]) {
-					giver := g[2]
-					break
-				}
-			if (giver = "")
-				for g, quests_ in Map("Polar", PolarBear, "Black", BlackBear, "Bucko", BuckoBee, "Riley", RileyBee) {
-					for name in quests_
-						if (nm_QuestNorm(name) = norm) {
-							giver := g
-							break 2
-						}
-				}
+		if (knownTitle || (fresh && !(line ~= "\d") && !(RegExReplace(line, "^(?:[^A-Za-z0-9]+|[Il|]\s+)+") ~= "i)^(?:" verbs "|Compl[eo]te|Field|Pollen|Patch|Forest)\b"))) {
+			norm := nm_QuestNorm(line), giver := nm_QuestGiverOf(norm)
 			q := {title: line, giver: giver, text: ""}
 			if byTitle.Has(norm) ;seen again further down: the later reading replaces it
 				quests[byTitle[norm]] := q
@@ -11906,32 +11906,37 @@ nm_ParseQuestLog(lines){
 		q.text .= line " "
 		fresh := (line ~= "i)(\d[\d.,]*\s*/\s*\d[\d.,]*|Compl[eo]te)\W*$") ? 1 : 0
 	}
+	;tasks: the text between progress marks ("12/40", "Complete!"), split into sentences and before each task verb.
+	;OCR can miss a task's progress (then several tasks share one progress), read icons as letters ("I", "eau"),
+	;and glue the next quest's title into the text ("Talk to Panda Bear. Picking Out Pineapples Raise a Bee to Level 7")
+	all := []
 	for q in quests {
-		q.items := [], seen := Map(), pos := 1, start := 1
+		all.Push(q), q.items := [], seen := Map(), pos := 1, start := 1, cq := q
 		while (pos := RegExMatch(q.text, "i)(\d[\d.,]*)\s*/\s*(\d[\d.,]*)|Compl[eo]te", &m, pos)) {
 			desc := SubStr(q.text, start, pos - start)
 			pos += m.Len, start := pos
 			cur := RegExReplace(m[1], "\D"), total := RegExReplace(m[2], "\D")
 			done := (m[1] = "") || ((cur != "") && (total != "") && ((cur + 0) >= (total + 0)))
-			;OCR can miss a task's progress, then two tasks end up in one piece ("Defeat 8 Ladybugs. Defeat 8 Rhino Beetles 0/8"):
-			;split them (dropping short junk like "eau" between them); the first ones get the same progress
-			for seg in StrSplit(RegExReplace(desc, "[.!]\s+(?:(?-i:[a-z]{1,4})\s+)?(?=(?:Collect|Defeat|Discover|Use|Feed|Kill|Craft|Make|Gather|Get|Obtain|Earn|Hatch)\b)", ".`n"), "`n") {
-				norm := nm_QuestNorm(seg)
-				if (p := InStr(norm, "collect", , -1)) || (p := InStr(norm, "defeat", , -1))
-					norm := SubStr(norm, p)
-				if (norm = "") || seen.Has(norm)
+			desc := RegExReplace(desc, "[.!;]\s+", "`n")
+			desc := RegExReplace(desc, "(?<=\S)\s+(?=(?:" verbs ")\b)", "`n") ;case sensitive: task verbs start with a capital
+			for seg in StrSplit(desc, "`n") {
+				seg := Trim(RegExReplace(Trim(seg), "^(?:[^A-Za-z0-9]+|[Il|]\s+|[a-z]{1,4}\s+)+"), " .,!:;`t")
+				if (seg = "")
 					continue
-				seen[norm] := 1
-				label := seg, pre := ""
-				if RegExMatch(seg, "i)^(.*?)\b((?:Collect|Defeat|Discover|Use|Feed|Kill|Craft|Make|Gather|Get|Obtain|Earn|Hatch)\b.*)$", &lm)
-					label := lm[2], pre := Trim(lm[1], " .,!:`t")
-				q.items.Push({text: norm, label: Trim(label, " .,`t"), pre: pre, cur: cur, total: total, done: done})
+				if (seg ~= "^(?:" verbs ")\b") {
+					norm := nm_QuestNorm(seg)
+					if seen.Has(norm)
+						continue
+					seen[norm] := 1
+					cq.items.Push({text: norm, label: seg, cur: cur, total: total, done: done})
+				}
+				else if !(seg ~= "\d") && (seg ~= "^[A-Z]\S*\s+\S") && (StrLen(nm_QuestNorm(seg)) >= 6) ;a quest title: the tasks after it are that quest's
+					all.Push(cq := {title: seg, giver: nm_QuestGiverOf(nm_QuestNorm(seg)), text: "", items: []}), seen := Map()
 			}
 		}
 	}
 	;a known bear quest has a fixed number of tasks: tasks after those belong to the next quest, whose title OCR missed
-	;(it is often glued to the front of that next task, e.g. "Rouge Round-up Collect 1,600,000 Red Pollen")
-	all := []
+	quests := all, all := []
 	for q in quests {
 		all.Push(q)
 		if (q.giver = "") || !RegExMatch(q.title, ":\s*(.+)$", &tm)
@@ -11944,10 +11949,32 @@ nm_ParseQuestLog(lines){
 						n := v.Length
 		if !n || (q.items.Length <= n)
 			continue
-		rest := {title: (q.items[n+1].pre != "") ? q.items[n+1].pre : "Other quest", giver: "", text: "", items: []}
+		rest := {title: "Other quest", giver: "", text: "", items: []}
 		Loop q.items.Length - n
 			rest.items.Push(q.items.RemoveAt(n+1))
 		all.Push(rest)
+	}
+	;the same quest read twice (title on its own line and glued into text): merge them
+	quests := all, all := [], byTitle := Map()
+	for q in quests {
+		t := nm_QuestNorm(RegExReplace(q.title, "^[^:]*:"))
+		if (t = "") || (t = "otherquest") || !byTitle.Has(t) {
+			all.Push(q)
+			if (t != "") && (t != "otherquest")
+				byTitle[t] := q
+			continue
+		}
+		o := byTitle[t]
+		if (o.giver = "")
+			o.giver := q.giver, o.title := q.title
+		for it in q.items {
+			dup := 0
+			for it2 in o.items
+				if (it2.text = it.text)
+					dup := 1
+			if !dup
+				o.items.Push(it)
+		}
 	}
 	quests := []
 	for q in all ;quests with no tasks are misread lines, not quests
