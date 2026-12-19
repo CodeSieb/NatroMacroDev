@@ -1240,6 +1240,19 @@ $('#ssCancel').addEventListener('click', closeSheet);
 $('#startSheet').addEventListener('click', (e) => { if (e.target.id === 'startSheet') closeSheet(); });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#startSheet').hidden) closeSheet(); });
 
+// close Roblox; a running macro is stopped first, otherwise it would just reconnect
+document.addEventListener('click', async (e) => {
+	const b = e.target.closest('[data-closeroblox]');
+	if (!b || b.disabled) return;
+	const st = macroStatus().cls;
+	const running = st === 'running' || st === 'paused';
+	if (!confirm(running ? 'Stop the macro and close Roblox?' : 'Close Roblox?')) return;
+	b.disabled = true;
+	if (running) { await sendAction('stop'); await sleep(2500); }
+	await runCmd('close Roblox', b.dataset.closeroblox);
+	b.disabled = false;
+});
+
 /* commands page */
 const CMD_CHIPS = ['help', 'planters', 'timers', 'quests', 'report', 'preset list', 'get FieldName1', 'screenshot', 'log'];
 const cmdHistory = [];

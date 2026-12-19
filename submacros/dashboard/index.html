@@ -72,7 +72,7 @@
 			<div class="ov-layout">
 				<div class="ov-main">
 					<div class="card now">
-						<div class="card-head"><h2>Right now</h2><span class="row tight"><span class="muted" id="ovNowSince"></span><button type="button" class="btn sm" data-cmd="clip 5" data-out="#ovClipReply">Clip 5 s</button></span></div>
+						<div class="card-head"><h2>Right now</h2><span class="row tight"><span class="muted" id="ovNowSince"></span><button type="button" class="btn sm" data-cmd="clip 5" data-out="#ovClipReply">Clip 5 s</button><button type="button" class="btn sm danger" data-closeroblox="#ovClipReply">Close Roblox</button></span></div>
 						<div id="ovNow" class="now-text">–</div>
 						<div class="gameshot" id="ovGameShot" hidden><img id="ovGameImg" alt="Roblox, live"><span class="live-tag">live</span></div>
 						<div class="honeyshot" id="ovHoneyShot" hidden><img id="ovHoneyImg" alt="Honey and backpack bar from Roblox"></div>
@@ -252,7 +252,7 @@
 				<div class="card">
 					<div class="card-head"><h2>Roblox</h2></div>
 					<div class="btn-grid">
-						<button type="button" class="btn" data-cmd="close Roblox" data-out="#ctlReply" data-confirm="Close Roblox?">Close Roblox</button>
+						<button type="button" class="btn danger" data-closeroblox="#ctlReply">Close Roblox</button>
 						<button type="button" class="btn" data-cmd="reset" data-out="#ctlReply" data-confirm="Reset your character? Pause or stop the macro first.">Reset character</button>
 						<button type="button" class="btn" data-cmd="shiftlock on" data-out="#ctlReply">Shift lock on</button>
 						<button type="button" class="btn" data-cmd="shiftlock off" data-out="#ctlReply">Shift lock off</button>
