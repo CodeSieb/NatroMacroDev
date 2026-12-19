@@ -111,6 +111,7 @@ async function loadLive() {
 		const data = await (await api('/api/live')).json();
 		store.now = data.now;
 		store.alive = data.alive;
+		store.battery = data.battery || null;
 		store.live = data.live;
 		store.online = true;
 	} catch (e) {
@@ -548,6 +549,9 @@ function renderLive() {
 	if (store.page === 'control') { renderUpdate(); renderWinSetup(); }
 	renderNow(st, recent);
 	renderGreeting(st);
+	const bt = $('#batPill'), b = store.battery;
+	bt.hidden = !b;
+	if (b) { bt.className = `state bat ${b.plugged ? 'running' : b.percent <= 20 ? 'offline' : b.percent <= 40 ? 'paused' : ''}`; $('#batText').textContent = `${b.percent}%${b.plugged ? ' ⚡' : ''}`; bt.title = b.plugged ? 'Laptop plugged in' : 'Laptop on battery'; }
 	renderStatusTable(st);
 	checkAlerts(st, recent);
 	document.title = `${st.text} · Natro Dashboard`;
@@ -1017,6 +1021,7 @@ function renderStatusTable(st) {
 		['Roblox', !up || live.roblox === undefined ? badge('Unknown', 'plain') : live.roblox ? badge('Open', 'good') : badge('Closed', 'bad')],
 		['Discord', !up || !live.discord ? badge('Unknown', 'plain') : live.discord === 'off' ? badge('Off', 'plain') : badge(live.discord === 'bot' ? 'Bot' : 'Webhook', 'good')],
 		['Slash commands', !up || live.slash === undefined ? badge('Unknown', 'plain') : live.slash ? badge('Online', 'good') : badge('Off', 'plain')],
+		...(store.battery ? [['Laptop battery', badge(`${store.battery.percent}%${store.battery.plugged ? ' · plugged in' : ' · on battery'}`, store.battery.plugged ? 'good' : store.battery.percent <= 20 ? 'bad' : store.battery.percent <= 40 ? 'warn' : 'plain')]] : []),
 		['Dashboard', store.online ? badge(location.hostname === 'localhost' || location.hostname === '127.0.0.1' ? 'This PC' : 'Over the network', 'good') : badge('Offline', 'bad')],
 		['Version', updInfo && updInfo.installed ? `<code>${esc(String(updInfo.installed).slice(0, 7))}</code>${updInfo.latest && updInfo.latest.sha !== updInfo.installed ? ' <a href="#control" class="muted">update available</a>' : ''}` : '<span class="muted">–</span>']
 	];

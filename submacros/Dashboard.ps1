@@ -189,6 +189,22 @@ function Get-Settable {
 	return $map
 }
 
+# laptop battery (percent, plugged in), read at most every 30 s; null on a PC without a battery
+$script:battery = 'null'; $script:batteryAt = [DateTime]::MinValue
+function Get-Battery {
+	if (((Get-Date) - $script:batteryAt).TotalSeconds -lt 30) { return $script:battery }
+	$script:batteryAt = Get-Date
+	try {
+		$b = @(Get-CimInstance -ClassName Win32_Battery -ErrorAction Stop)
+		if ($b.Count -gt 0) {
+			$pct = [int](($b | Measure-Object -Property EstimatedChargeRemaining -Average).Average)
+			$plugged = if (@($b | Where-Object { $_.BatteryStatus -ne 1 }).Count -gt 0) { 'true' } else { 'false' }
+			$script:battery = '{"percent":' + $pct + ',"plugged":' + $plugged + '}'
+		} else { $script:battery = 'null' }
+	} catch { $script:battery = 'null' }
+	return $script:battery
+}
+
 # every ini key except secrets, by section, for the settings editor
 function Get-AllSettings {
 	$result = [ordered]@{}
@@ -292,7 +308,7 @@ function Invoke-Request($ctx) {
 				$live = Read-Shared (Join-Path $dataDir 'live.json')
 				if (-not $live) { $live = 'null' }
 				$alive = if (Test-ParentAlive) { 'true' } else { 'false' }
-				Send-Text $ctx 200 'application/json; charset=utf-8' ('{"now":' + (Get-UnixNow) + ',"alive":' + $alive + ',"live":' + $live + '}')
+				Send-Text $ctx 200 'application/json; charset=utf-8' ('{"now":' + (Get-UnixNow) + ',"alive":' + $alive + ',"battery":' + (Get-Battery) + ',"live":' + $live + '}')
 			}
 			'/api/config' { Send-Json $ctx (Get-Config) }
 			'/api/update' { Send-Json $ctx (Get-UpdateInfo ($req.QueryString['refresh'] -eq '1')) }
