@@ -11635,17 +11635,17 @@ nm_WindowsSetupGui(*){
 	WinSetupGui := Gui("+AlwaysOnTop -MinimizeBox +Owner" MainGui.Hwnd, "Windows Setup")
 	WinSetupGui.OnEvent("Close", (*) => WinSetupGui.Destroy())
 	WinSetupGui.SetFont("s8 cDefault Bold", "Tahoma")
-	WinSetupGui.Add("GroupBox", "x8 y4 w314 h108", "Macro-ready display")
-	WinSetupGui.Add("GroupBox", "x8 y116 w314 h130", "Keep awake with lid closed")
+	WinSetupGui.Add("GroupBox", "x8 y4 w314 h118", "Macro-ready display")
+	WinSetupGui.Add("GroupBox", "x8 y126 w314 h130", "Keep awake with lid closed")
 	WinSetupGui.SetFont("Norm")
-	WinSetupGui.Add("Text", "x18 y22 w294 h48", "Sets every screen to 100% scale and your main screen to 1920x1080. Your own settings are saved first, press the button again to put them back. Stop the macro before using this.")
-	WinSetupGui.Add("Text", "x18 y84 w140 h16 vDisplayState")
-	WinSetupGui.Add("Button", "x162 y78 w150 h26 vDisplayButton").OnEvent("Click", nm_WindowsSetupToggle.Bind("display"))
-	WinSetupGui.Add("Text", "x18 y134 w294 h70", "Closing the lid does nothing and the PC never sleeps, hibernates or turns the screen off, so Natro keeps running with the lid closed and an HDMI dummy plug in. Your own power settings are saved first, press the button again to put them back.")
-	WinSetupGui.Add("Text", "x18 y218 w140 h16 vLidState")
-	WinSetupGui.Add("Button", "x162 y212 w150 h26 vLidButton").OnEvent("Click", nm_WindowsSetupToggle.Bind("lid"))
+	WinSetupGui.Add("Text", "x18 y22 w294 h58", "Sets every screen to 100% scale and your main screen to 1920x1080. Your own settings are saved first, press the button again to put them back. Roblox closes and Natro restarts by itself. Stop the macro first.")
+	WinSetupGui.Add("Text", "x18 y94 w140 h16 vDisplayState")
+	WinSetupGui.Add("Button", "x162 y88 w150 h26 vDisplayButton").OnEvent("Click", nm_WindowsSetupToggle.Bind("display"))
+	WinSetupGui.Add("Text", "x18 y144 w294 h70", "Closing the lid does nothing and the PC never sleeps, hibernates or turns the screen off, so Natro keeps running with the lid closed and an HDMI dummy plug in. Your own power settings are saved first, press the button again to put them back.")
+	WinSetupGui.Add("Text", "x18 y228 w140 h16 vLidState")
+	WinSetupGui.Add("Button", "x162 y222 w150 h26 vLidButton").OnEvent("Click", nm_WindowsSetupToggle.Bind("lid"))
 	nm_WindowsSetupRefresh()
-	WinSetupGui.Show("w330 h254")
+	WinSetupGui.Show("w330 h264")
 }
 nm_WindowsSetupRefresh(){
 	global WinSetupGui
@@ -11666,6 +11666,12 @@ nm_WindowsSetupToggle(which, *){
 	}
 	WinSetupGui["DisplayButton"].Enabled := WinSetupGui["LidButton"].Enabled := 0
 	res := nm_WinSetup(which "-" (turnOn ? "on" : "off"))
+	if (which = "display") ; a new scale only reaches programs that start after it, so close Roblox and restart Natro
+	{
+		MsgBox res.text "`n`n" nm_WinSetupRestartNote(nm_WinSetupCloseRoblox()), "Windows Setup", (res.ok ? 0x40040 : 0x40010) " T15"
+		Reload
+		return
+	}
 	try
 	{
 		WinSetupGui["DisplayButton"].Enabled := WinSetupGui["LidButton"].Enabled := 1

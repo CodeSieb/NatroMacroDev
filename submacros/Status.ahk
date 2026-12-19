@@ -2415,7 +2415,17 @@ nm_command(command)
 			else
 			{
 				res := nm_WinSetup(which "-" (turnOn ? "on" : "off"))
+				; a new scale only reaches programs that start after it, so close Roblox and restart Natro (which restarts this script too)
+				if (which = "display")
+					res.text .= "`n" nm_WinSetupRestartNote(nm_WinSetupCloseRoblox())
 				discord.SendEmbed(StrReplace(StrReplace(StrReplace(res.text, "\", "/"), '"', "'"), "`n", "\n"), res.ok ? 5066239 : 16711731, , , , id)
+				if (which = "display")
+				{
+					Sleep 2000 ; let the answer go out first
+					DetectHiddenWindows 1
+					if WinExist("natro_macro ahk_class AutoHotkey")
+						PostMessage 0x5550, 3 ; stop = reload Natro
+				}
 			}
 		}
 

@@ -892,7 +892,7 @@ document.addEventListener('click', (e) => {
 	const b = e.target.closest('[data-ws]');
 	if (!b || b.disabled || !wsInfo) return;
 	const key = b.dataset.ws, on = !(wsInfo[key] && wsInfo[key].on);
-	if (key === 'display' && on && !confirm('Switch to 100% scale and 1920x1080? The screen flickers for a moment. Restart Roblox afterwards.')) return;
+	if (key === 'display' && on && !confirm('Switch to 100% scale and 1920x1080? The screen flickers for a moment, Roblox closes and Natro restarts by itself.')) return;
 	wsBusy = true;
 	renderWinSetup();
 	runCmd(`pcsetup ${key} ${on ? 'on' : 'off'}`, '#wsReply', { onDone: () => { wsBusy = false; loadWinSetup(); } });

@@ -22,5 +22,20 @@ nm_WinSetup(action) {
 	return {ok: ok, text: out}
 }
 
+; after a display change: closes Roblox so it starts again with the new scale (Natro opens it again when the macro starts)
+; returns 1 if Roblox was open
+nm_WinSetupCloseRoblox() {
+	closed := 0
+	while (ProcessExist("RobloxPlayerBeta.exe") && (A_Index <= 5))
+		ProcessClose("RobloxPlayerBeta.exe"), closed := 1, Sleep(500)
+	if WinExist("Roblox ahk_exe ApplicationFrameHost.exe") ; Microsoft Store version
+		try WinClose(), closed := 1
+	return closed
+}
+
+; text added to the answer of a display change, which is followed by closing Roblox and restarting Natro
+nm_WinSetupRestartNote(robloxClosed) => (robloxClosed ? "Closed Roblox so it opens with the new scale. Natro opens it again when you start the macro.`n" : "")
+	. "Natro restarts now to pick up the new scale. If it still warns about the scale after that, sign out of Windows and back in."
+
 ; which: "display" or "lid"; 1 while the toggle is on (its old settings are saved)
 nm_WinSetupIsOn(which) => FileExist(A_WorkingDir "\settings\winsetup\" ((which = "lid") ? "power" : "display") "_saved.json") ? 1 : 0

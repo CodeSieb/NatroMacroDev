@@ -276,7 +276,6 @@ function Invoke-DisplayOn {
 
 	$lines = @('Macro-ready display settings are on.') + $done + $problems
 	$lines += 'Your old settings are saved. Press the button again to put them back.'
-	$lines += 'Close and reopen Roblox (and Natro) so they pick up the new scale. If Natro still warns about the scale, sign out of Windows and back in.'
 	Write-Result ($problems.Count -eq 0) $lines
 }
 
