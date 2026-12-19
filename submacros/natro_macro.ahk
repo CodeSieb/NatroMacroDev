@@ -11868,6 +11868,8 @@ nm_ParseQuestLog(lines){
 		line := Trim(line)
 		if (line = "")
 			continue
+		if (StrLen(nm_QuestNorm(line)) < 5) && !(line ~= "\d") ;OCR junk from icons, like "eau"
+			continue
 		knownTitle := (line ~= "i)^(Polar|Black|Brown|Mother|Science|Panda|Dapper|Spirit|Stick|Gummy|Onett|Bee|Bucko|Riley|Honey)\s*(Bear|Bee)?\s*:") || (nm_QuestNorm(line) = "ongoingprogress")
 		if (knownTitle || (fresh && !(line ~= "\d") && !(line ~= "i)^(Collect|Defeat|Kill|Use|Feed|Discover|Craft|Make|Gather|Get|Obtain|Earn|Hatch|Compl[eo]te|Field|Pollen|Patch|Forest)\b"))) {
 			norm := nm_QuestNorm(line), giver := ""
@@ -11902,20 +11904,22 @@ nm_ParseQuestLog(lines){
 		while (pos := RegExMatch(q.text, "i)(\d[\d.,]*)\s*/\s*(\d[\d.,]*)|Compl[eo]te", &m, pos)) {
 			desc := SubStr(q.text, start, pos - start)
 			pos += m.Len, start := pos
-			norm := nm_QuestNorm(desc)
-			if (p := InStr(norm, "collect", , -1)) || (p := InStr(norm, "defeat", , -1))
-				norm := SubStr(norm, p)
-			if (norm = "")
-				continue
 			cur := RegExReplace(m[1], "\D"), total := RegExReplace(m[2], "\D")
 			done := (m[1] = "") || ((cur != "") && (total != "") && ((cur + 0) >= (total + 0)))
-			if seen.Has(norm total)
-				continue
-			seen[norm total] := 1
-			label := desc, pre := ""
-			if RegExMatch(desc, "i)^(.*?)\b((?:Collect|Defeat|Discover|Use|Feed|Kill|Craft|Make|Gather|Get|Obtain|Earn|Hatch)\b.*)$", &lm)
-				label := lm[2], pre := Trim(lm[1], " .,!:`t")
-			q.items.Push({text: norm, label: Trim(label, " .,`t"), pre: pre, cur: cur, total: total, done: done})
+			;OCR can miss a task's progress, then two tasks end up in one piece ("Defeat 8 Ladybugs. Defeat 8 Rhino Beetles 0/8"):
+			;split them (dropping short junk like "eau" between them); the first ones get the same progress
+			for seg in StrSplit(RegExReplace(desc, "[.!]\s+(?:(?-i:[a-z]{1,4})\s+)?(?=(?:Collect|Defeat|Discover|Use|Feed|Kill|Craft|Make|Gather|Get|Obtain|Earn|Hatch)\b)", ".`n"), "`n") {
+				norm := nm_QuestNorm(seg)
+				if (p := InStr(norm, "collect", , -1)) || (p := InStr(norm, "defeat", , -1))
+					norm := SubStr(norm, p)
+				if (norm = "") || seen.Has(norm)
+					continue
+				seen[norm] := 1
+				label := seg, pre := ""
+				if RegExMatch(seg, "i)^(.*?)\b((?:Collect|Defeat|Discover|Use|Feed|Kill|Craft|Make|Gather|Get|Obtain|Earn|Hatch)\b.*)$", &lm)
+					label := lm[2], pre := Trim(lm[1], " .,!:`t")
+				q.items.Push({text: norm, label: Trim(label, " .,`t"), pre: pre, cur: cur, total: total, done: done})
+			}
 		}
 	}
 	;a known bear quest has a fixed number of tasks: tasks after those belong to the next quest, whose title OCR missed
@@ -11938,7 +11942,10 @@ nm_ParseQuestLog(lines){
 			rest.items.Push(q.items.RemoveAt(n+1))
 		all.Push(rest)
 	}
-	quests := all
+	quests := []
+	for q in all ;quests with no tasks are misread lines, not quests
+		if q.items.Length
+			quests.Push(q)
 	for q in quests {
 		q.done := (q.items.Length > 0)
 		for it in q.items
