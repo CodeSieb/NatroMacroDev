@@ -268,6 +268,8 @@ function Invoke-Request($ctx) {
 			$file = Join-Path $commandDir ('{0}.json' -f [DateTime]::UtcNow.Ticks)
 			[IO.File]::WriteAllText($file, (ConvertTo-Json -InputObject @{ action = $action; text = $text; id = $id; time = (Get-UnixNow) } -Compress), $utf8)
 			Write-Log "Command: $action $text from $($req.RemoteEndPoint.Address)"
+			# remember the last quest fields run, so every page (also after a reload or on another device) can show it
+			if ($action -eq 'cmd' -and $text -match '^questfields?\b') { [IO.File]::WriteAllText((Join-Path $dataDir 'questfields_last.json'), (ConvertTo-Json -InputObject @{ id = $id; time = (Get-UnixNow) } -Compress), $utf8) }
 			Send-Json $ctx @{ ok = $true; id = $id }
 			return
 		}
@@ -329,6 +331,10 @@ function Invoke-Request($ctx) {
 				$file = Join-Path $dataDir "replies\$id.json"
 				if ($id -match '^dash\d+$' -and (Test-Path $file)) { Send-Text $ctx 200 'application/json; charset=utf-8' (Read-Shared $file) }
 				else { Send-Json $ctx @{ pending = $true } }
+			}
+			'/api/questfields-last' {
+				$file = Join-Path $dataDir 'questfields_last.json'
+				if (Test-Path $file) { Send-Text $ctx 200 'application/json; charset=utf-8' (Read-Shared $file) } else { Send-Json $ctx @{ id = '' } }
 			}
 			'/api/replyfile' {
 				$name = [string]$req.QueryString['name']

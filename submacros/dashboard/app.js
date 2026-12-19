@@ -121,7 +121,7 @@ async function loadLive() {
 
 async function loadConfig() {
 	try { store.config = await (await api('/api/config')).json(); } catch (e) { /* keep old */ }
-	if (store.page === 'overview') renderOverviewSlow();
+	if (store.page === 'overview') { renderOverviewSlow(); resumeQuestFields(); }
 	if (store.page === 'analytics') renderAnalytics();
 	if (store.page === 'planters') renderPlanters();
 }
@@ -1062,11 +1062,16 @@ async function runCmd(text, out, { onDone } = {}) {
 		if (box) box.innerHTML = '<div class="reply err">Could not reach the macro. Is Natro open?</div>';
 		return;
 	}
+	if (/^questfields?\b/i.test(text)) questFieldsShown = id;
+	return pollReply(id, text, box, { onDone });
+}
+
+// waits for the replies of a command; t0 is when the command was sent (earlier when picking up a run after a reload)
+async function pollReply(id, text, box, { onDone, t0 = Date.now() } = {}) {
 	const isClip = /^clip\b/i.test(text);
 	const isQuestFields = /^questfields?\b/i.test(text); // answers with a start message, a screenshot and the result
-	const t0 = Date.now();
 	let shown = 0;
-	while (Date.now() - t0 < (isQuestFields ? 600000 : isClip ? 240000 : 60000)) {
+	for (let first = true; first || Date.now() - t0 < (isQuestFields ? 600000 : isClip ? 240000 : 60000); first = false) {
 		await sleep(shown ? 3000 : 1000);
 		let data;
 		try { data = await (await api(`/api/reply?id=${id}`)).json(); } catch (e) { continue; }
@@ -1092,6 +1097,16 @@ document.addEventListener('click', (e) => {
 	const cmd = b.dataset.cmd;
 	runCmd(cmd, b.dataset.out || null, { onDone: (items) => { if (/^clip/.test(cmd) && items.some((it) => it.type === 'video')) loadClips(); if (/^(planter|questfields?)\b/.test(cmd)) setTimeout(loadConfig, 1500); } });
 });
+// show the last Set fields from quests run (also when it is still running) after a reload or on another device
+let questFieldsShown = '';
+async function resumeQuestFields() {
+	let last;
+	try { last = await (await api('/api/questfields-last')).json(); } catch (e) { return; }
+	if (!last || !last.id || last.id === questFieldsShown || (Date.now() / 1000 - last.time) > 86400) return;
+	questFieldsShown = last.id;
+	pollReply(last.id, 'questfields', $('#ovQuestReply'), { t0: last.time * 1000, onDone: () => setTimeout(loadConfig, 1500) });
+}
+resumeQuestFields();
 // the Quests card shows the saved quest progress itself, so Refresh only reloads it (no duplicate text reply)
 $('#ovQuestRefresh')?.addEventListener('click', () => { $('#ovQuestReply').innerHTML = ''; loadConfig(); });
 
