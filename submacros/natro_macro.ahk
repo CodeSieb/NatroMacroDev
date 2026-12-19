@@ -11919,15 +11919,14 @@ nm_ParseQuestLog(lines){
 			q := "", fresh := 1
 			continue
 		}
-		;"Complete! Talk to Black Bear." means the quest is done and who to hand it in to, it is not a task
+		;"Complete! Talk to Black Bear." means the quest is done and who gave it, it is not a task. It is kept as a
+		;§Black§ mark in the text, so it goes to the quest of the task before it, also when that quest's title was glued in
 		talk := ""
 		if RegExMatch(line, "i)\bTalk\s+to\s+(?:the\s+)?([A-Za-z]+)\s*(?:Bear|Bee)\b\.?", &tm)
-			talk := StrUpper(SubStr(tm[1], 1, 1)) StrLower(SubStr(tm[1], 2)), line := Trim(StrReplace(line, tm[0]))
+			talk := "§" StrUpper(SubStr(tm[1], 1, 1)) StrLower(SubStr(tm[1], 2)) "§", line := Trim(StrReplace(line, tm[0]))
 		if (line = "") {
-			if (talk != "") && IsObject(q) && !q.HasOwnProp("from") ;who gave the quest, for the dashboard
-				q.from := talk
-			if (talk != "") && IsObject(q) && (q.giver = "") && (talk ~= "^(Polar|Black|Brown|Bucko|Riley|Honey)$")
-				q.giver := talk
+			if IsObject(q) && (talk != "")
+				q.text .= talk " "
 			continue
 		}
 		if (StrLen(nm_QuestNorm(line)) < 5) && !(line ~= "\d") ;OCR junk from icons, like "eau"
@@ -11944,11 +11943,7 @@ nm_ParseQuestLog(lines){
 		}
 		if !IsObject(q) ;the top of a page, before its first title: those tasks were already read with their title on the page before
 			quests.Push(q := {title: "", giver: "", text: ""})
-		if (talk != "") && !q.HasOwnProp("from")
-			q.from := talk
-		if (talk != "") && (q.giver = "") && (talk ~= "^(Polar|Black|Brown|Bucko|Riley|Honey)$")
-			q.giver := talk
-		q.text .= line " "
+		q.text .= line " " ((talk != "") ? talk " " : "")
 		fresh := (line ~= "i)(\d[\d.,]*\s*/\s*\d[\d.,]*|Compl[eo]te)\W*$") ? 1 : 0
 	}
 	;tasks: the text between progress marks ("12/40", "Complete!"), split into sentences and before each task verb.
@@ -11960,6 +11955,14 @@ nm_ParseQuestLog(lines){
 		while (pos := RegExMatch(q.text, "i)(\d[\d.,]*)\s*/\s*(\d[\d.,]*)|Compl[eo]te", &m, pos)) {
 			desc := SubStr(q.text, start, pos - start)
 			pos += m.Len, start := pos
+			;§Name§ (from "Talk to Name Bear") after a task's progress: who gave the quest that task belongs to
+			while RegExMatch(desc, "§(\w+)§", &tm) {
+				if !cq.HasOwnProp("from")
+					cq.from := tm[1]
+				if (cq.giver = "") && (tm[1] ~= "^(Polar|Black|Brown|Bucko|Riley|Honey)$")
+					cq.giver := tm[1]
+				desc := StrReplace(desc, tm[0], , , , 1)
+			}
 			if (p := InStr(desc, "¦", , -1)) ;text before a page break has no progress of its own; after it we are back in this quest
 				desc := SubStr(desc, p + 1), cq := q
 			cur := RegExReplace(m[1], "\D"), total := RegExReplace(m[2], "\D")
@@ -11968,7 +11971,13 @@ nm_ParseQuestLog(lines){
 			desc := RegExReplace(desc, "(?<=\S)\s+(?=(?:" verbs ")\b)", "`n") ;case sensitive: task verbs start with a capital
 			parts := [], lastTitle := 0
 			for seg in StrSplit(desc, "`n") {
-				seg := RegExReplace(Trim(seg), "^eed\b", "Feed") ;OCR often loses the F
+				seg := Trim(seg)
+				if (seg ~= "^[a-z]") ;OCR often loses the first letter ("ollect", "eed")
+					for v in StrSplit(verbs, "|")
+						if (seg ~= "^" SubStr(v, 2) "\b") {
+							seg := SubStr(v, 1, 1) seg
+							break
+						}
 				seg := Trim(RegExReplace(seg, "^(?:[^A-Za-z0-9]+|[Il|]\s+|[a-z]{1,4}\s+)+"), " .,!:;`t")
 				if (seg = "")
 					continue
@@ -11994,6 +12003,15 @@ nm_ParseQuestLog(lines){
 				else
 					cq.items.Push({text: norm, label: part.seg, cur: cur, total: total, done: done})
 			}
+		}
+		;the giver mark after the last task
+		rest := SubStr(q.text, start)
+		while RegExMatch(rest, "§(\w+)§", &tm) {
+			if !cq.HasOwnProp("from")
+				cq.from := tm[1]
+			if (cq.giver = "") && (tm[1] ~= "^(Polar|Black|Brown|Bucko|Riley|Honey)$")
+				cq.giver := tm[1]
+			rest := StrReplace(rest, tm[0], , , , 1)
 		}
 	}
 	;a known bear quest has a fixed number of tasks: tasks after those belong to the next quest, whose title OCR missed
