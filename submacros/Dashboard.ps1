@@ -331,7 +331,7 @@ function Invoke-Request($ctx) {
 				else { Send-Text $ctx 404 'text/plain' 'no honey picture yet' }
 			}
 			'/api/game' {
-				# tell Status.ahk someone is watching, it then saves game.jpg every 5 seconds
+				# tell Status.ahk someone is watching, it then saves game.jpg about 3 times a second
 				try { [IO.File]::WriteAllText((Join-Path $dataDir 'game.want'), [string](Get-UnixNow)) } catch {}
 				$file = Join-Path $dataDir 'game.jpg'
 				if ((Test-Path $file) -and ((Get-Date) - (Get-Item $file).LastWriteTime).TotalSeconds -lt 30) {

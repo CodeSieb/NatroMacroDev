@@ -727,6 +727,7 @@ Loop
 	(Mod(A_Index, 5) = 0) && discord.GetCommands(MainChannelID)
 	(Mod(A_Index, 5) = 0) && nm_ReadSlashCommands()
 	(Mod(A_Index, 10) = 1) && nm_DashboardTick(A_Index)
+	nm_DashboardGameShot()
 	(command_buffer.Length > 0) && nm_RunCommand(command_buffer[1])
 	(Mod(A_Index, 10) = 0) && nm_honey()
 	((DebugLogEnabled = 1) && (logsize > 8000000)) && nm_TrimLog(4194304) ; trim to 4MiB
@@ -843,23 +844,6 @@ nm_DashboardTick(i)
 		}
 	}
 
-	; live game picture for the Overview every 5 seconds, only while a dashboard page shows it (Dashboard.ps1 touches game.want)
-	if (Mod(i, 50) = 1)
-	{
-		try
-		{
-			if (FileExist("settings\dashboard\game.want") && (DateDiff(A_Now, FileGetTime("settings\dashboard\game.want", "M"), "S") <= 15)
-				&& (hwnd := GetRobloxHWND()) && (GetRobloxClientPos(hwnd), windowWidth > 0))
-			{
-				pBM := Gdip_BitmapFromScreen(windowX "|" windowY "|" windowWidth "|" windowHeight)
-				w := Min(800, windowWidth), pSmall := Gdip_ResizeBitmap(pBM, w, Round(windowHeight * w / windowWidth), 7)
-				Gdip_DisposeImage(pBM)
-				Gdip_SaveBitmapToFile(pSmall, "settings\dashboard\game.jpg", 75)
-				Gdip_DisposeImage(pSmall)
-			}
-		}
-	}
-
 	; commands from the dashboard (written by Dashboard.ps1)
 	Loop Files "settings\dashboard\commands\*.json"
 	{
@@ -972,6 +956,36 @@ nm_DashboardSaveReply(id, items)
 	Loop Files dir "\*.*"
 		if (DateDiff(A_Now, A_LoopFileTimeModified, "Hours") >= 24)
 			try FileDelete A_LoopFileFullPath
+}
+
+;live game stream for the Overview, about 3 pictures a second, only while a visible dashboard tab asks (Dashboard.ps1 touches game.want)
+nm_DashboardGameShot()
+{
+	static last := 0, check := 0, wanted := 0
+	if (A_TickCount - last < 280)
+		return
+	if (A_TickCount - check >= 1000) ; look at the file once a second
+	{
+		check := A_TickCount
+		try wanted := FileExist("settings\dashboard\game.want") && (DateDiff(A_Now, FileGetTime("settings\dashboard\game.want", "M"), "S") <= 3)
+		catch
+			wanted := 0
+	}
+	if !wanted
+		return
+	last := A_TickCount
+	try
+	{
+		if (hwnd := GetRobloxHWND()) && (GetRobloxClientPos(hwnd), windowWidth > 0)
+		{
+			pBM := Gdip_BitmapFromScreen(windowX "|" windowY "|" windowWidth "|" windowHeight)
+			w := Min(640, windowWidth), pSmall := Gdip_ResizeBitmap(pBM, w, Round(windowHeight * w / windowWidth), 2)
+			Gdip_DisposeImage(pBM)
+			Gdip_SaveBitmapToFile(pSmall, "settings\dashboard\game.tmp.jpg", 60)
+			Gdip_DisposeImage(pSmall)
+			FileMove "settings\dashboard\game.tmp.jpg", "settings\dashboard\game.jpg", 1
+		}
+	}
 }
 
 ;keeps the last 40 statuses for live.json and appends every status to settings\dashboard\events.tsv (time, state, objective)

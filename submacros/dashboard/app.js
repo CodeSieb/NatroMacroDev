@@ -1510,20 +1510,24 @@ $('#grRange').addEventListener('click', (e) => {
 $('#logFilter').addEventListener('input', renderLog);
 $('#repList').addEventListener('click', (e) => { const b = e.target.closest('[data-report]'); if (b) { reportSel = b.dataset.report; renderReports(); } });
 setInterval(refreshHoneyShot, 2000);
-// game picture on the Overview, Status.ahk refreshes it every 5 seconds while this asks for it
-let gameBusy = false;
+// live game stream on the Overview, about 3 pictures a second; only asks while this tab is visible,
+// so Status.ahk stops taking pictures within a few seconds of hiding or closing the tab
+let gameTimer = 0, gameBusy = false;
+function gameWanted() { return store.page === 'overview' && !document.hidden && !!(store.live && store.alive && store.live.roblox); }
 function refreshGameShot() {
-	if (store.page !== 'overview' || document.hidden || gameBusy) return;
+	clearTimeout(gameTimer);
 	const box = $('#ovGameShot'), img = $('#ovGameImg');
-	if (!(store.live && store.alive && store.live.roblox)) { box.hidden = true; return; }
+	if (!gameWanted()) { if (!(store.live && store.live.roblox)) box.hidden = true; gameTimer = setTimeout(refreshGameShot, 1000); return; }
+	if (gameBusy) return;
 	gameBusy = true;
 	const next = new Image();
-	next.onload = () => { img.src = next.src; box.hidden = false; gameBusy = false; };
-	next.onerror = () => { gameBusy = false; };
+	const done = (ok) => { gameBusy = false; gameTimer = setTimeout(refreshGameShot, ok ? 330 : 1000); };
+	next.onload = () => { img.src = next.src; box.hidden = false; done(true); };
+	next.onerror = () => done(false);
 	next.src = `/api/game?ts=${Date.now()}`;
 }
-setInterval(refreshGameShot, 5000);
-setTimeout(refreshGameShot, 1500);
+document.addEventListener('visibilitychange', refreshGameShot);
+setTimeout(refreshGameShot, 1000);
 $('#feedJump').addEventListener('click', () => { const f = $('#ovFeed'); f.scrollTop = f.scrollHeight; $('#feedJump').hidden = true; });
 $('#ovFeed').addEventListener('scroll', () => { const f = $('#ovFeed'); if (f.scrollTop + f.clientHeight >= f.scrollHeight - 24) $('#feedJump').hidden = true; });
 setupAlerts();
