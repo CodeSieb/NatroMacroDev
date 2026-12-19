@@ -11463,7 +11463,7 @@ nm_RemoteBuildUpdate(*){
 ;manual: 0 = check on start-up, 1 = Check for Updates button, 2 = web dashboard (updates without asking)
 nm_BuildUpdateHandler(manual, req){
 	global BuildRepo, BuildBranch, IgnoreBuildSHA, MacroState
-	local commit, sha, installed := "", message, title, failed := ""
+	local commit, sha, installed := "", message, title, failed := "", lastAsk
 	if (req.readyState != 4)
 		return
 	if (manual = 2) {
@@ -11521,6 +11521,14 @@ nm_BuildUpdateHandler(manual, req){
 		if manual
 			MsgBox("Stop the macro before updating.", "Natro Macro Update", 0x40010 " T30")
 		return
+	}
+	; many small updates land in a day: ask on start-up at most once every 12 hours (Check for Updates and the dashboard always work)
+	if !manual {
+		lastAsk := 0
+		try lastAsk := IniRead("settings\nm_config.ini", "Settings", "BuildUpdateAskedAt", 0)
+		if (IsNumber(lastAsk) && (nowUnix() - lastAsk < 43200))
+			return
+		try IniWrite nowUnix(), "settings\nm_config.ini", "Settings", "BuildUpdateAskedAt"
 	}
 	title := "A new version of your Natro build (" BuildBranch ") is available!`n`nLatest change: " message "`n`n"
 		. "Update now? Your settings, patterns and paths are kept. Natro closes, updates and starts again.`n"
