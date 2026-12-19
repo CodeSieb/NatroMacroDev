@@ -775,7 +775,9 @@ function renderQuestLog(ql) {
 		const from = qu.from || qu.giver || '';
 		const loopOn = (store.config.Quests || {}).AutoQuestLoop === '1';
 		let who;
-		if (qu.giver) who = `<span class="from ok">From <b>${esc(giver)}</b></span><span class="muted small">${qu.done == 1 ? (loopOn ? 'Natro hands it in, collects the reward and takes the next quest at the next check' : 'turn on Auto quest loop or press Hand in now') : (loopOn ? 'Natro hands it in when it is done' : '')}</span>`;
+		const routes = (ql.routes || []).map((r) => String(r).toLowerCase());
+		if (qu.giver && ql.routes && !routes.includes(qu.giver.toLowerCase())) who = `<span class="from">From <b>${esc(giver)}</b></span><span class="muted small">no walking route yet: record one in Natro, Quests tab &gt; Routes</span>`;
+		else if (qu.giver) who = `<span class="from ok">From <b>${esc(giver)}</b></span><span class="muted small">${qu.done == 1 ? (loopOn ? 'Natro hands it in, collects the reward and takes the next quest at the next check' : 'turn on Auto quest loop or press Hand in now') : (loopOn ? 'Natro hands it in when it is done' : '')}</span>`;
 		else if (from) who = `<span class="from">From <b>${esc(beeName(from))}</b></span><span class="muted small">Natro can't walk there, hand it in yourself</span>`;
 		else who = `<span class="from">From: unknown</span><span class="muted small">${/^ongoing/i.test(qu.title || '') ? 'progress across quests' : 'not handed in automatically'}</span>`;
 		const rows = items.map((it) => {

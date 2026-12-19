@@ -360,6 +360,13 @@ nm_importPaths()
 	}
 }
 nm_importPaths()
+nm_importRecordedRoutes()
+;quest giver routes recorded with Quests tab > Routes (settings\routes\gtq-<giver>.ahk), e.g. Science and Panda Bear
+nm_importRecordedRoutes(){
+	global paths
+	Loop Files A_WorkingDir "\settings\routes\gtq-*.ahk"
+		try paths["gtq"][RegExReplace(A_LoopFileName, "i)^gtq-|\.ahk$")] := FileRead(A_LoopFileFullPath)
+}
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; IMPORT GLOBALS FROM CONFIG
@@ -3329,6 +3336,7 @@ MainGui.Add("Text", "x8 y51 w145 h78 vPolarQuestProgress", StrReplace(PolarQuest
 MainGui.Add("Text", "x8 y145 w143 h20 vHoneyQuestProgress", StrReplace(HoneyQuestProgress, "|", "`n"))
 (GuiCtrl := MainGui.Add("CheckBox", "x8 y165 vAutoQuestLoop Disabled Checked" AutoQuestLoop, "Auto Quest Loop")).Section := "Quests", GuiCtrl.OnEvent("Click", nm_saveConfig)
 MainGui.Add("Button", "x110 y165 w10 h15 vAutoQuestLoopHelp Disabled", "?").OnEvent("Click", nm_AutoQuestLoopHelp)
+MainGui.Add("Button", "x122 y164 w31 h17 vRouteRecorderButton", "Routes").OnEvent("Click", nm_RouteRecorderGui)
 
 MainGui.Add("Text", "x8 y184 +BackgroundTrans", "Gather Limit:")
 MainGui.Add("Text", "x+4 y183 w36 h16 0x201 +Center")
@@ -11959,7 +11967,7 @@ nm_ParseQuestLog(lines){
 			while RegExMatch(desc, "§(\w+)§", &tm) {
 				if !cq.HasOwnProp("from")
 					cq.from := tm[1]
-				if (cq.giver = "") && (tm[1] ~= "^(Polar|Black|Brown|Bucko|Riley|Honey)$")
+				if (cq.giver = "") && (tm[1] ~= "^(Polar|Black|Brown|Bucko|Riley|Honey|Science|Panda)$")
 					cq.giver := tm[1]
 				desc := StrReplace(desc, tm[0], , , , 1)
 			}
@@ -12009,7 +12017,7 @@ nm_ParseQuestLog(lines){
 		while RegExMatch(rest, "§(\w+)§", &tm) {
 			if !cq.HasOwnProp("from")
 				cq.from := tm[1]
-			if (cq.giver = "") && (tm[1] ~= "^(Polar|Black|Brown|Bucko|Riley|Honey)$")
+			if (cq.giver = "") && (tm[1] ~= "^(Polar|Black|Brown|Bucko|Riley|Honey|Science|Panda)$")
 				cq.giver := tm[1]
 			rest := StrReplace(rest, tm[0], , , , 1)
 		}
@@ -12222,6 +12230,108 @@ nm_QuestStatusOnce(text){
 	last := text
 	nm_setStatus("Quests", text)
 }
+;Quests tab > Routes: record a walking route from the hive to a quest giver Natro has no route for (Science Bear, Panda Bear).
+;You walk there yourself once; Natro saves the keys you pressed with their timing as a path (settings\routes\gtq-<giver>.ahk)
+nm_RouteRecorderGui(*){
+	global RouteGui, paths
+	try RouteGui.Destroy()
+	RouteGui := Gui("+AlwaysOnTop -MinimizeBox +Owner" MainGui.Hwnd, "Quest Giver Routes")
+	RouteGui.SetFont("s9", "Tahoma")
+	RouteGui.Add("Text", "x10 y10 w300", "Natro has no walking route to some quest givers. Walk there once yourself while Natro records your keys, then the quest loop can hand in their quests too.")
+	RouteGui.Add("Text", "x10 y62", "Quest giver:")
+	RouteGui.Add("DropDownList", "x90 y58 w120 vRouteGiver Choose1", ["Science", "Panda", "Polar", "Black", "Brown", "Honey", "Bucko", "Riley"]).OnEvent("Change", nm_RouteRecorderInfo)
+	RouteGui.Add("Text", "x10 y86 w300 h32 vRouteInfo")
+	RouteGui.Add("Button", "x10 y122 w140 h24", "Record route").OnEvent("Click", nm_RecordRoute)
+	RouteGui.Add("Button", "x160 y122 w140 h24 vRouteDelete", "Delete my recording").OnEvent("Click", nm_DeleteRoute)
+	RouteGui.Show("w320 h156")
+	nm_RouteRecorderInfo()
+}
+nm_RouteRecorderInfo(*){
+	global RouteGui, paths
+	g := RouteGui["RouteGiver"].Text
+	rec := FileExist("settings\routes\gtq-" StrLower(g) ".ahk")
+	RouteGui["RouteInfo"].Text := rec ? "You recorded a route to " g ". Record again to replace it." : paths["gtq"].Has(g) ? "Natro has a built-in route to " g ". A recording replaces it." : "No route to " g " yet."
+	RouteGui["RouteDelete"].Enabled := rec ? 1 : 0
+}
+nm_DeleteRoute(*){
+	global RouteGui, paths
+	g := RouteGui["RouteGiver"].Text
+	try FileDelete "settings\routes\gtq-" StrLower(g) ".ahk"
+	try paths["gtq"].Delete(g)
+	nm_importPaths(), nm_importRecordedRoutes()
+	nm_RouteRecorderInfo()
+}
+nm_RecordRoute(*){
+	global RouteGui, paths, MacroState, MoveSpeedNum, FwdKey, LeftKey, BackKey, RightKey, SC_Space, RotLeft, RotRight, RotUp, RotDown, ZoomIn, ZoomOut
+	g := RouteGui["RouteGiver"].Text
+	if MacroState {
+		MsgBox "Stop the macro first.", "Quest Giver Routes", 0x40030 " T20"
+		return
+	}
+	if !GetRobloxHWND() {
+		MsgBox "Open Roblox and join Bee Swarm Simulator first.", "Quest Giver Routes", 0x40030 " T20"
+		return
+	}
+	if (MsgBox("Natro resets your character to your hive, then records the keys you press (W A S D, Space, camera keys).`n`n"
+		. "Walk to " g ((g ~= "Bucko|Riley|Honey") ? " Bee" : " Bear") " the way you always would (no cannon or glider, Natro can't time those well), stop right next to it so the E prompt shows, then press F8. Turn the camera with the , . PgUp PgDn keys, not the mouse.`n"
+		. "Esc cancels. Your move speed setting (" MoveSpeedNum ") is used to replay it.", "Quest Giver Routes", 0x40041) != "OK")
+		return
+	RouteGui.Hide()
+	ActivateRoblox()
+	nm_Reset(0)
+	ActivateRoblox()
+	keys := Map(FwdKey, "FwdKey", LeftKey, "LeftKey", BackKey, "BackKey", RightKey, "RightKey", SC_Space, "SC_Space"
+		, RotLeft, "RotLeft", RotRight, "RotRight", RotUp, "RotUp", RotDown, "RotDown", ZoomIn, "ZoomIn", ZoomOut, "ZoomOut")
+	held := Map(), events := [], start := 0, saved := 0
+	ToolTip "Recording the route to " g ": walk there now, press F8 when you see the E prompt (Esc cancels)", 10, 10
+	Loop {
+		if GetKeyState("Esc", "P")
+			break
+		if GetKeyState("F8", "P") {
+			saved := 1
+			break
+		}
+		for k, name in keys {
+			down := GetKeyState(k, "P")
+			if (down != held.Get(k, 0)) {
+				held[k] := down
+				if !start
+					start := A_TickCount
+				events.Push([A_TickCount, name, down])
+			}
+		}
+		if (start && (A_TickCount - start > 300000)) ;5 minutes is more than enough
+			break
+		Sleep 10
+	}
+	ToolTip
+	end := A_TickCount
+	if !(saved && events.Length) {
+		RouteGui.Show()
+		return
+	}
+	for k, down in held
+		if down
+			events.Push([end, keys[k], 0])
+	;the path replays the keys with the same timing; Walk(n) waits n tiles at your move speed, like Natro's own paths
+	script := "; recorded " FormatTime(, "yyyy-MM-dd HH:mm") " at move speed " MoveSpeedNum " (Quests tab > Routes)`r`n"
+	last := events[1][1]
+	for e in events {
+		if ((dt := e[1] - last) > 0)
+			script .= "Walk(" Round(dt * MoveSpeedNum / 4000, 3) ")`r`n"
+		script .= 'send "{" ' e[2] ' " ' (e[3] ? "down" : "up") '}"`r`n'
+		last := e[1]
+	}
+	found := (nm_imgSearch("e_button.png", 30, "high")[1] = 0)
+	DirCreate "settings\routes"
+	f := FileOpen("settings\routes\gtq-" StrLower(g) ".ahk", "w", "UTF-8"), f.Write(script), f.Close()
+	paths["gtq"][g] := script
+	RouteGui.Show()
+	nm_RouteRecorderInfo()
+	MsgBox "Saved the route to " g " (" events.Length " key presses, " Round((end - events[1][1]) / 1000) " seconds)."
+		. (found ? "" : "`n`nNatro did not see the E prompt at the end. If the quest loop can't talk to " g ", record it again and stop closer.")
+		. "`n`nTest it with Go here now on the dashboard (or ?goto " StrLower(g) ").", "Quest Giver Routes", 0x40040
+}
 ;what the quest loop does when no quest needs a field any more (Quests: QuestDoneAction, QuestDoneValue)
 nm_QuestDoneAction(){
 	global QuestDoneAction, QuestDoneValue, FieldDefault
@@ -12296,7 +12406,7 @@ nm_RemoteGoto(*){
 				if (k = p[2])
 					GoNowField := k, GoNowGiver := "", GoNowQuests := 0
 		case "giver":
-			if (p[2] ~= "^(Polar|Black|Brown|Bucko|Riley|Honey)$")
+			if (p[2] ~= "^(Polar|Black|Brown|Bucko|Riley|Honey|Science|Panda)$")
 				GoNowGiver := p[2], GoNowField := ""
 		case "quests":
 			GoNowQuests := 1
@@ -12307,7 +12417,7 @@ nm_RemoteGoto(*){
 }
 ;saves what the quest loop is doing and the quests it read for the dashboard (settings\dashboard\questloop.json)
 nm_QuestState(step, quests?, nextCheck := -1){
-	global AutoQuestLoop
+	global AutoQuestLoop, paths
 	static last := [], nextAt := 0
 	if IsSet(quests) {
 		last := []
@@ -12320,7 +12430,10 @@ nm_QuestState(step, quests?, nextCheck := -1){
 	}
 	if (nextCheck >= 0)
 		nextAt := nextCheck
-	obj := Map("time", nowUnix(), "step", step, "next", nextAt, "loop", AutoQuestLoop, "quests", last)
+	routes := []
+	for k in paths["gtq"]
+		routes.Push(StrLower(k))
+	obj := Map("time", nowUnix(), "step", step, "next", nextAt, "loop", AutoQuestLoop, "quests", last, "routes", routes)
 	try {
 		DirCreate "settings\dashboard"
 		f := FileOpen("settings\dashboard\questloop.tmp", "w", "UTF-8-RAW"), f.Write(JSON.stringify(obj)), f.Close()
@@ -22769,6 +22882,10 @@ nm_gotoBooster(booster){
 	nm_endWalk()
 }
 nm_gotoQuestgiver(giver){
+	if !paths["gtq"].Has(giver) {
+		nm_setStatus("Quests", "No walking route to " giver " Bear yet: record one in the Quests tab > Routes")
+		return
+	}
 	path := paths["gtq"][giver]
 	nm_setShiftLock(0)
 	success:=0

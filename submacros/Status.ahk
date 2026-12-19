@@ -2495,7 +2495,7 @@ nm_command(command)
 			req := "quests|1", label := "check your quests (read the quest log, hand in finished quests)"
 		else if (what ~= "i)^(cancel|stop|none)$")
 			req := "cancel|1", label := "cancel"
-		else if RegExMatch(what, "i)^(polar|black|brown|bucko|riley|honey)\b", &gm)
+		else if RegExMatch(what, "i)^(polar|black|brown|bucko|riley|honey|science|panda)\b", &gm)
 			req := "giver|" StrUpper(SubStr(gm[1], 1, 1)) StrLower(SubStr(gm[1], 2)), label := "walk to " SubStr(req, 7) ((SubStr(req, 7) ~= "Bucko|Riley|Honey") ? " Bee" : " Bear") " and hand in"
 		else
 			for f in gotoFields
