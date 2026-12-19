@@ -11912,9 +11912,34 @@ nm_ParseQuestLog(lines){
 			if seen.Has(norm total)
 				continue
 			seen[norm total] := 1
-			label := RegExMatch(desc, "i)^.*\b((?:Collect|Defeat|Discover|Use|Feed|Kill|Craft|Make|Gather|Get|Obtain|Earn|Hatch)\b.*)$", &lm) ? lm[1] : desc
-			q.items.Push({text: norm, label: Trim(label, " .,`t"), cur: cur, total: total, done: done})
+			label := desc, pre := ""
+			if RegExMatch(desc, "i)^(.*?)\b((?:Collect|Defeat|Discover|Use|Feed|Kill|Craft|Make|Gather|Get|Obtain|Earn|Hatch)\b.*)$", &lm)
+				label := lm[2], pre := Trim(lm[1], " .,!:`t")
+			q.items.Push({text: norm, label: Trim(label, " .,`t"), pre: pre, cur: cur, total: total, done: done})
 		}
+	}
+	;a known bear quest has a fixed number of tasks: tasks after those belong to the next quest, whose title OCR missed
+	;(it is often glued to the front of that next task, e.g. "Rouge Round-up Collect 1,600,000 Red Pollen")
+	all := []
+	for q in quests {
+		all.Push(q)
+		if (q.giver = "") || !RegExMatch(q.title, ":\s*(.+)$", &tm)
+			continue
+		n := 0, name := nm_QuestNorm(tm[1])
+		for g, quests_ in Map("Polar", PolarBear, "Black", BlackBear, "Bucko", BuckoBee, "Riley", RileyBee)
+			if (g = q.giver)
+				for k, v in quests_
+					if (nm_QuestNorm(k) = name)
+						n := v.Length
+		if !n || (q.items.Length <= n)
+			continue
+		rest := {title: (q.items[n+1].pre != "") ? q.items[n+1].pre : "Other quest", giver: "", text: "", items: []}
+		Loop q.items.Length - n
+			rest.items.Push(q.items.RemoveAt(n+1))
+		all.Push(rest)
+	}
+	quests := all
+	for q in quests {
 		q.done := (q.items.Length > 0)
 		for it in q.items
 			if !it.done

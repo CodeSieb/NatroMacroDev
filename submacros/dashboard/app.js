@@ -770,7 +770,7 @@ function renderQuestLog(ql) {
 			const amount = total ? `${fmtNum(cur)} / ${fmtNum(total)}` : (it.done == 1 ? 'Done' : '');
 			return `<li class="bar ${it.done == 1 ? 'done' : 'todo'}"><div class="row"><span>${esc(it.label || '')}</span><span class="tag">${esc(amount)}</span></div><div class="track"><i style="width:${pct.toFixed(1)}%"></i></div></li>`;
 		});
-		return `<div class="quest${qu.done == 1 ? ' ready' : ''}"><div class="quest-head"><b>${esc(qu.title || 'Quest')}</b><span class="muted small">${qu.done == 1 ? 'ready to hand in' : `${done}/${items.length}`}</span></div>
+		return `<div class="quest${qu.done == 1 ? ' ready' : ''}"><div class="quest-head"><b>${esc(qu.title || 'Quest')}</b><span class="muted small">${qu.done == 1 ? (giver ? 'ready to hand in' : 'all done') : `${done}/${items.length}`}</span></div>
 			${giver ? `<div class="meta">${esc(giver)}</div>` : ''}<ul>${rows.join('')}</ul></div>`;
 	}).join('');
 }
