@@ -576,3 +576,6 @@ select option { background: var(--surface-solid); color: var(--text); }
 .btn.xs { height: 20px; padding: 0 8px; font-size: 11px; line-height: 18px; border-radius: 6px; }
 .quest li.bar .row > .row.tight { flex-wrap: nowrap; gap: 6px; }
 .quest .meta .btn.xs { margin-left: 6px; }
+.quest .meta.giver { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.quest .meta .from b { color: var(--text); }
+.quest .meta .from.ok b { color: var(--good); }

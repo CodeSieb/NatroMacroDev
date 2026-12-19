@@ -770,7 +770,14 @@ function renderQuestLog(ql) {
 	return ql.quests.map((qu) => {
 		const items = qu.items || [];
 		const done = items.filter((it) => it.done == 1).length;
-		const giver = qu.giver ? `${qu.giver} ${/^(Bucko|Riley|Honey)$/.test(qu.giver) ? 'Bee' : 'Bear'}` : '';
+		const beeName = (n) => `${n} ${/^(Bucko|Riley|Honey)$/.test(n) ? 'Bee' : 'Bear'}`;
+		const giver = qu.giver ? beeName(qu.giver) : '';
+		const from = qu.from || qu.giver || '';
+		const loopOn = (store.config.Quests || {}).AutoQuestLoop === '1';
+		let who;
+		if (qu.giver) who = `<span class="from ok">From <b>${esc(giver)}</b></span><span class="muted small">${qu.done == 1 ? (loopOn ? 'Natro hands it in, collects the reward and takes the next quest at the next check' : 'turn on Auto quest loop or press Hand in now') : (loopOn ? 'Natro hands it in when it is done' : '')}</span>`;
+		else if (from) who = `<span class="from">From <b>${esc(beeName(from))}</b></span><span class="muted small">Natro can't walk there, hand it in yourself</span>`;
+		else who = `<span class="from">From: unknown</span><span class="muted small">${/^ongoing/i.test(qu.title || '') ? 'progress across quests' : 'not handed in automatically'}</span>`;
 		const rows = items.map((it) => {
 			const field = it.done == 1 ? '' : questField(it.label || '');
 			const go = field ? `<button type="button" class="btn xs" data-cmd="goto ${esc(field.toLowerCase())}" data-out="#ovQuestReply" title="Gather ${esc(field)} now">Go</button>` : '';
@@ -780,7 +787,7 @@ function renderQuestLog(ql) {
 			return `<li class="bar ${it.done == 1 ? 'done' : 'todo'}"><div class="row"><span>${esc(it.label || '')}</span><span class="row tight">${go}<span class="tag">${esc(amount)}</span></span></div><div class="track"><i style="width:${pct.toFixed(1)}%"></i></div></li>`;
 		});
 		return `<div class="quest${qu.done == 1 ? ' ready' : ''}"><div class="quest-head"><b>${esc(qu.title || 'Quest')}</b><span class="muted small">${qu.done == 1 ? (giver ? 'ready to hand in' : 'all done') : `${done}/${items.length}`}</span></div>
-			${giver ? `<div class="meta">${esc(giver)}${qu.giver ? ` <button type="button" class="btn xs" data-cmd="goto ${esc(qu.giver.toLowerCase())}" data-out="#ovQuestReply" title="Walk to ${esc(giver)} now to hand in and take the next quest">Hand in now</button>` : ''}</div>` : ''}<ul>${rows.join('')}</ul></div>`;
+			<div class="meta giver">${who}${qu.giver ? ` <button type="button" class="btn xs" data-cmd="goto ${esc(qu.giver.toLowerCase())}" data-out="#ovQuestReply" title="Walk to ${esc(giver)} now to hand in and take the next quest">Hand in now</button>` : ''}</div><ul>${rows.join('')}</ul></div>`;
 	}).join('');
 }
 

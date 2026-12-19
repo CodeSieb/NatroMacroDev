@@ -11924,6 +11924,8 @@ nm_ParseQuestLog(lines){
 		if RegExMatch(line, "i)\bTalk\s+to\s+(?:the\s+)?([A-Za-z]+)\s*(?:Bear|Bee)\b\.?", &tm)
 			talk := StrUpper(SubStr(tm[1], 1, 1)) StrLower(SubStr(tm[1], 2)), line := Trim(StrReplace(line, tm[0]))
 		if (line = "") {
+			if (talk != "") && IsObject(q) && !q.HasOwnProp("from") ;who gave the quest, for the dashboard
+				q.from := talk
 			if (talk != "") && IsObject(q) && (q.giver = "") && (talk ~= "^(Polar|Black|Brown|Bucko|Riley|Honey)$")
 				q.giver := talk
 			continue
@@ -11942,6 +11944,8 @@ nm_ParseQuestLog(lines){
 		}
 		if !IsObject(q) ;the top of a page, before its first title: those tasks were already read with their title on the page before
 			quests.Push(q := {title: "", giver: "", text: ""})
+		if (talk != "") && !q.HasOwnProp("from")
+			q.from := talk
 		if (talk != "") && (q.giver = "") && (talk ~= "^(Polar|Black|Brown|Bucko|Riley|Honey)$")
 			q.giver := talk
 		q.text .= line " "
@@ -12024,6 +12028,8 @@ nm_ParseQuestLog(lines){
 		o := byTitle[t]
 		if (o.giver = "")
 			o.giver := q.giver, o.title := q.title
+		if !o.HasOwnProp("from") && q.HasOwnProp("from")
+			o.from := q.from
 		for it in q.items {
 			dup := 0
 			for it2 in o.items
@@ -12291,7 +12297,7 @@ nm_QuestState(step, quests?, nextCheck := -1){
 			items := []
 			for it in q.items
 				items.Push(Map("label", it.label, "cur", it.cur, "total", it.total, "done", it.done ? 1 : 0))
-			last.Push(Map("title", q.title, "giver", q.giver, "done", q.done ? 1 : 0, "items", items))
+			last.Push(Map("title", q.title, "giver", q.giver, "from", q.HasOwnProp("from") ? q.from : q.giver, "done", q.done ? 1 : 0, "items", items))
 		}
 	}
 	if (nextCheck >= 0)
