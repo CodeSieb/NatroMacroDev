@@ -11630,7 +11630,7 @@ nm_CopyHelpLog(*){
 	MsgBox "Copied the debug report, your hive settings and the end of the log to your clipboard.`n`nPaste it into the chat with Ctrl+V.", "Copy Log for Help", 0x40040 " T20"
 }
 ;web dashboard: writes the same help log to settings\dashboard\helplog.txt, the clipboard on this PC is left as it was
-;quest fields (Discord ?questfields or /questfields, dashboard): read every quest giver's quest from the quest log,
+;quest fields (Discord ?questfields or /questfields, dashboard): read the whole quest log with OCR (every quest, any quest giver),
 ;send a screenshot of it, then put the fields those quests still need in the gather slots.
 ;Status.ahk writes the reply id to settings\questfields_request.txt, the answers go back through settings\slash_queue
 nm_RemoteQuestFields(*){
@@ -11646,8 +11646,7 @@ nm_QuestFieldsReply(id, user_id, text){
 	Sleep 20 ; keep the file names in order
 }
 nm_QuestFields(){
-	global MacroState, MaxGatherFields, FieldDefault, MainGui, windowX, windowY, windowWidth, windowHeight
-		, PolarQuestCheck, BlackQuestCheck, BrownQuestCheck, BuckoQuestCheck, RileyQuestCheck
+	global MacroState, MaxGatherFields, FieldDefault, MainGui, windowX, windowY, windowWidth, windowHeight, OCREngine, HiveBees
 	req := ""
 	try req := FileRead("settings\questfields_request.txt")
 	try FileDelete "settings\questfields_request.txt"
@@ -11672,56 +11671,78 @@ nm_QuestFields(){
 	}
 	Sleep 1000
 	nm_setStatus("Quests", "Reading the quest log")
-	ActivateRoblox()
-	givers := ["Polar", "Black", "Brown", "Bucko", "Riley"]
-	;read every quest giver, also the ones turned off in the Quests tab
-	for giver in givers {
-		saved := %giver%QuestCheck
-		%giver%QuestCheck := 1
-		IniWrite "Unknown", "settings\nm_config.ini", "Quests", giver "QuestProgress"
-		try MainGui[giver "QuestProgress"].Text := "Unknown"
-		try nm_%giver%QuestProg()
-		%giver%QuestCheck := saved
-	}
 
-	;screenshot of the top of the quest log
-	path := ""
+	;read the whole quest log with OCR, page by page from the top
+	path := "", pages := "", last := ""
 	try {
 		nm_OpenMenu("questlog")
-		Sleep 300
+		Sleep 500
 		GetRobloxClientPos(hwnd)
 		offsetY := GetYOffset(hwnd)
-		Loop 30 {
-			MouseMove windowX+30, windowY+offsetY+200, 5
+		Loop 40 {
+			MouseMove windowX+150, windowY+offsetY+300, 5
 			SendInput "{WheelUp}"
-			Sleep 30
+			Sleep 25
 		}
-		Sleep 600
-		GetRobloxClientPos(hwnd)
-		pBM := Gdip_BitmapFromScreen(windowX "|" windowY "|" windowWidth "|" windowHeight)
-		DirCreate "settings\clips"
-		path := A_WorkingDir "\settings\clips\quests.png"
-		Gdip_SaveBitmapToFile(pBM, path), Gdip_DisposeImage(pBM)
+		Sleep 700
+		Loop 25 {
+			GetRobloxClientPos(hwnd)
+			if (A_Index = 1) { ;screenshot of the top of the quest log
+				pBM := Gdip_BitmapFromScreen(windowX "|" windowY "|" windowWidth "|" windowHeight)
+				DirCreate "settings\clips"
+				path := A_WorkingDir "\settings\clips\quests.png"
+				Gdip_SaveBitmapToFile(pBM, path), Gdip_DisposeImage(pBM)
+			}
+			pBM := Gdip_BitmapFromScreen(windowX "|" windowY+offsetY+70 "|310|" Max(300, windowHeight-offsetY-120))
+			text := ""
+			try {
+				result := OCREngine.ReadFromGpBitmap(pBM)
+				for line in result.Lines
+					text .= line.Text " "
+			}
+			Gdip_DisposeImage(pBM)
+			if (text = last) ;the end of the quest log
+				break
+			pages .= text " ", last := text
+			MouseMove windowX+150, windowY+offsetY+300, 5
+			Loop 3 {
+				SendInput "{WheelDown}"
+				Sleep 50
+			}
+			Sleep 600
+		}
 	}
 	try nm_OpenMenu()
 
-	;fields the quests still need, in quest giver order
-	fields := [], seen := Map(), info := ""
-	for giver in givers {
-		progress := IniRead("settings\nm_config.ini", "Quests", giver "QuestProgress", "Unknown")
-		if (progress = "Unknown")
+	;fields the quests still need, in quest log order
+	fields := [], seen := Map(), need := "", colors := Map()
+	pos := 1
+	while (pos := RegExMatch(pages, "i)Collect\s+[\d.,]+\s+(?:(White|Red|Blue)\s+Pollen|Pollen\s+from\s+the\s+([A-Za-z ]+?)\s+(?:Field|Patch|Forest))\W*(Complete|([\d.,]+)\s*/\s*([\d.,]+))", &m, pos)) {
+		pos += m.Len
+		if (m[3] = "Complete")
 			continue
-		lines := StrSplit(progress, "|")
-		need := ""
-		for line in lines {
-			if !RegExMatch(line, "i)^collect (.+): Incomplete$", &m)
-				continue
-			need .= ((need = "") ? "" : ", ") m[1]
-			if (FieldDefault.Has(m[1]) && !seen.Has(m[1]) && (fields.Length < MaxGatherFields))
-				fields.Push(m[1]), seen[m[1]] := 1
+		cur := RegExReplace(m[4], "\D"), total := RegExReplace(m[5], "\D")
+		if ((cur = "") || (total = "") || ((cur + 0) >= (total + 0)))
+			continue
+		if (m[1] != "") { ;colour pollen: the field Natro also picks for that colour and your number of bees
+			switch m[1], 0 {
+				case "Red": f := (HiveBees >= 35) ? "Pepper" : (HiveBees >= 15) ? "Rose" : (HiveBees >= 5) ? "Strawberry" : "Mushroom"
+				case "Blue": f := (HiveBees >= 15) ? "Pine Tree" : (HiveBees >= 5) ? "Bamboo" : "Blue Flower"
+				default: f := (HiveBees >= 10) ? "Pineapple" : (HiveBees >= 5) ? "Spider" : "Sunflower"
+			}
+			colors[f] := 1
+			continue
 		}
-		info .= "\n" giver ((giver = "Bucko" || giver = "Riley") ? " Bee: " : " Bear: ") lines[1] ((need = "") ? "" : " (needs " need ")")
+		f := Trim(m[2])
+		if !FieldDefault.Has(f)
+			continue
+		need .= "\n" f ": " cur "/" total
+		if (!seen.Has(f) && (fields.Length < MaxGatherFields))
+			fields.Push(f), seen[f] := 1
 	}
+	for f in colors ;colour quests come after the quests for a specific field
+		if (!seen.Has(f) && (fields.Length < MaxGatherFields))
+			fields.Push(f), seen[f] := 1, need .= "\n" f " (colour pollen quest)"
 
 	if fields.Length {
 		for i, f in fields {
@@ -11735,11 +11756,11 @@ nm_QuestFields(){
 		list := ""
 		for i, f in fields
 			list .= ((i = 1) ? "" : ", ") f
-		text := "**Gather fields set to:** " list "\nPress Start (or use /start) to go." ((info = "") ? "" : "\n" info)
+		text := "**Gather fields set to:** " list "\nPress Start (or use /start) to go.\n\n**Still needed:**" need
 		nm_setStatus("Quests", "Gather fields set to " list)
 	}
 	else {
-		text := "No quest needs a specific field right now, so your gather fields were not changed." ((info = "") ? "\nNo quests were found in the quest log." : "\n" info)
+		text := "No quest needs a specific field right now, so your gather fields were not changed." ((pages = "") ? "\nCould not read the quest log." : "")
 		nm_setStatus("Quests", "No quest fields found")
 	}
 	if (path != "")
