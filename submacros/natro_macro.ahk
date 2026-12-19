@@ -11619,7 +11619,8 @@ nm_ImportSettingsFrom(from, quiet := 0){
 		MsgBox "Could not copy the settings!`n" e.Message, "Copy Settings", 0x40010 " T60"
 		return
 	}
-	quiet && nm_setStatus("Settings", "Loaded the uploaded settings, Natro restarts")
+	if quiet
+		nm_setStatus("Settings", "Loaded the uploaded settings, Natro restarts")
 	Reload
 }
 ;copies the debug report, the settings that matter for joining and claiming a hive, and the end of the debug log
