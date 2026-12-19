@@ -841,6 +841,23 @@ nm_DashboardTick(i)
 		}
 	}
 
+	; live game picture for the Overview every 5 seconds, only while a dashboard page shows it (Dashboard.ps1 touches game.want)
+	if (Mod(i, 50) = 1)
+	{
+		try
+		{
+			if (FileExist("settings\dashboard\game.want") && (DateDiff(A_Now, FileGetTime("settings\dashboard\game.want", "M"), "S") <= 15)
+				&& (hwnd := GetRobloxHWND()) && (GetRobloxClientPos(hwnd), windowWidth > 0))
+			{
+				pBM := Gdip_BitmapFromScreen(windowX "|" windowY "|" windowWidth "|" windowHeight)
+				w := Min(800, windowWidth), pSmall := Gdip_ResizeBitmap(pBM, w, Round(windowHeight * w / windowWidth), 7)
+				Gdip_DisposeImage(pBM)
+				Gdip_SaveBitmapToFile(pSmall, "settings\dashboard\game.jpg", 75)
+				Gdip_DisposeImage(pSmall)
+			}
+		}
+	}
+
 	; commands from the dashboard (written by Dashboard.ps1)
 	Loop Files "settings\dashboard\commands\*.json"
 	{

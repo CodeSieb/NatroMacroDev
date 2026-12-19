@@ -71,9 +71,11 @@
 			<div class="ov-layout">
 				<div class="ov-main">
 					<div class="card now">
-						<div class="card-head"><h2>Right now</h2><span class="muted" id="ovNowSince"></span></div>
+						<div class="card-head"><h2>Right now</h2><span class="row tight"><span class="muted" id="ovNowSince"></span><button type="button" class="btn sm" data-cmd="clip 5" data-out="#ovClipReply">Clip 5 s</button></span></div>
 						<div id="ovNow" class="now-text">–</div>
+						<div class="gameshot" id="ovGameShot" hidden><img id="ovGameImg" alt="Roblox, refreshed every 5 seconds"><span class="live-tag">live · 5 s</span></div>
 						<div class="honeyshot" id="ovHoneyShot" hidden><img id="ovHoneyImg" alt="Honey and backpack bar from Roblox"></div>
+						<div class="reply-box" id="ovClipReply"></div>
 						<div class="now-side">
 							<div><span class="muted">Backpack</span><div class="meter"><div id="ovBackpack"></div></div><span id="ovBackpackTxt" class="small">–</span></div>
 							<div><span class="muted">Active buffs</span><div class="chips" id="ovBuffs"></div></div>
@@ -384,6 +386,7 @@
 				<div class="ph-icon"><svg viewBox="0 0 24 24"><path d="M3 6h12v12H3zM15 10l6-3v10l-6-3"/></svg></div>
 				<div class="ph-text"><h1>Clips</h1><p>Record a short video of Roblox and watch it here.</p></div>
 				<div class="ph-actions">
+					<button type="button" class="btn" data-cmd="clip 5" data-out="#clipReply">Record 5 s</button>
 					<button type="button" class="btn" data-cmd="clip 15" data-out="#clipReply">Record 15 s</button>
 					<button type="button" class="btn ok" data-cmd="clip 30" data-out="#clipReply">Record 30 s</button>
 					<button type="button" class="btn" data-cmd="clip 60" data-out="#clipReply">Record 60 s</button>
@@ -456,6 +459,14 @@
 	</main>
 </div>
 <div class="tip" id="tip" hidden></div>
+<div class="sheet-wrap" id="startSheet" hidden>
+	<div class="sheet card" role="dialog" aria-modal="true" aria-labelledby="ssTitle">
+		<div class="card-head"><h2 id="ssTitle">Start the macro with these settings?</h2><a href="#settings" class="muted" onclick="closeSheet()">Change</a></div>
+		<div class="table-wrap"><table class="table" id="ssFields"></table></div>
+		<div class="quests ss-quests" id="ssQuests"></div>
+		<div class="row" style="justify-content:flex-end;margin-top:14px"><button type="button" class="btn" id="ssCancel">Cancel</button><button type="button" class="btn ok" id="ssGo">Start</button></div>
+	</div>
+</div>
 <script src="app.js"></script>
 </body>
 </html>

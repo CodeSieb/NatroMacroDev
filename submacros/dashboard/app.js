@@ -1125,6 +1125,28 @@ $('#ovQuestRead').addEventListener('click', () => {
 	setTimeout(() => { b.disabled = false; }, 60000);
 });
 
+// before starting: show what the macro will gather and the quests, then start from the sheet
+async function showStartSheet(btn) {
+	const sheet = $('#startSheet');
+	let g = {};
+	try { g = ((await (await api('/api/settings')).json()).values || {}).Gather || {}; } catch (e) { g = (store.config.Gather || {}); }
+	const rows = [];
+	for (let n = 1; n <= 7; n++) {
+		const f = g[`FieldName${n}`];
+		if (!f || f === 'None') continue;
+		rows.push(`<tr><td>${n}</td><td><b>${esc(f)}</b></td><td>${esc(g[`FieldPattern${n}`] || '–')} ${esc(g[`FieldPatternSize${n}`] || '')}</td><td>${g[`FieldUntilMins${n}`] ? `${esc(g[`FieldUntilMins${n}`])} min` : '–'}</td><td>${g[`FieldUntilPack${n}`] ? `${esc(g[`FieldUntilPack${n}`])}%` : '–'}</td><td>${esc(g[`FieldReturnType${n}`] || '')}</td></tr>`);
+	}
+	$('#ssFields').innerHTML = rows.length ? `<tr><th>#</th><th>Field</th><th>Pattern</th><th>Time</th><th>Bag</th><th>Return</th></tr>${rows.join('')}` : '<tr><td class="muted">No gather fields set.</td></tr>';
+	$('#ssQuests').innerHTML = $('#ovQuests').innerHTML || '';
+	sheet.hidden = false;
+	requestAnimationFrame(() => sheet.classList.add('open'));
+	$('#ssGo').onclick = () => { closeSheet(); btn.dataset.confirmed = '1'; btn.click(); };
+}
+function closeSheet() { const s = $('#startSheet'); s.classList.remove('open'); setTimeout(() => { s.hidden = true; }, 250); }
+$('#ssCancel').addEventListener('click', closeSheet);
+$('#startSheet').addEventListener('click', (e) => { if (e.target.id === 'startSheet') closeSheet(); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#startSheet').hidden) closeSheet(); });
+
 /* commands page */
 const CMD_CHIPS = ['help', 'planters', 'timers', 'quests', 'report', 'preset list', 'get FieldName1', 'screenshot', 'log'];
 const cmdHistory = [];
@@ -1403,6 +1425,8 @@ document.addEventListener('click', (e) => {
 	const b = e.target.closest('[data-action]');
 	if (b && !b.disabled) {
 		if (b.dataset.action === 'stop' && !confirm('Stop the macro?')) return;
+		if (b.dataset.action === 'start' && !b.dataset.confirmed) { showStartSheet(b); return; }
+		delete b.dataset.confirmed;
 		sendAction(b.dataset.action, b);
 	}
 });
@@ -1421,6 +1445,20 @@ $('#grRange').addEventListener('click', (e) => {
 $('#logFilter').addEventListener('input', renderLog);
 $('#repList').addEventListener('click', (e) => { const b = e.target.closest('[data-report]'); if (b) { reportSel = b.dataset.report; renderReports(); } });
 setInterval(refreshHoneyShot, 2000);
+// game picture on the Overview, Status.ahk refreshes it every 5 seconds while this asks for it
+let gameBusy = false;
+function refreshGameShot() {
+	if (store.page !== 'overview' || document.hidden || gameBusy) return;
+	const box = $('#ovGameShot'), img = $('#ovGameImg');
+	if (!(store.live && store.alive && store.live.roblox)) { box.hidden = true; return; }
+	gameBusy = true;
+	const next = new Image();
+	next.onload = () => { img.src = next.src; box.hidden = false; gameBusy = false; };
+	next.onerror = () => { gameBusy = false; };
+	next.src = `/api/game?ts=${Date.now()}`;
+}
+setInterval(refreshGameShot, 5000);
+setTimeout(refreshGameShot, 1500);
 $('#feedJump').addEventListener('click', () => { const f = $('#ovFeed'); f.scrollTop = f.scrollHeight; $('#feedJump').hidden = true; });
 $('#ovFeed').addEventListener('scroll', () => { const f = $('#ovFeed'); if (f.scrollTop + f.clientHeight >= f.scrollHeight - 24) $('#feedJump').hidden = true; });
 setupAlerts();

@@ -314,6 +314,16 @@ function Invoke-Request($ctx) {
 				}
 				else { Send-Text $ctx 404 'text/plain' 'no honey picture yet' }
 			}
+			'/api/game' {
+				# tell Status.ahk someone is watching, it then saves game.jpg every 5 seconds
+				try { [IO.File]::WriteAllText((Join-Path $dataDir 'game.want'), [string](Get-UnixNow)) } catch {}
+				$file = Join-Path $dataDir 'game.jpg'
+				if ((Test-Path $file) -and ((Get-Date) - (Get-Item $file).LastWriteTime).TotalSeconds -lt 30) {
+					$fs = [IO.File]::Open($file, 'Open', 'Read', 'ReadWrite, Delete')
+					try { $ms = New-Object IO.MemoryStream; $fs.CopyTo($ms); Send-Bytes $ctx 200 'image/jpeg' $ms.ToArray() } finally { $fs.Dispose() }
+				}
+				else { Send-Text $ctx 404 'text/plain' 'no game picture yet' }
+			}
 			'/api/reports' {
 				$dir = Join-Path $dataDir 'reports'
 				$names = @()
