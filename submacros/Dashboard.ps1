@@ -213,6 +213,58 @@ function Get-Battery {
 	return $script:battery
 }
 
+# PC temperatures: GPU from nvidia-smi, CPU from Windows' thermal zones (null when Windows doesn't report one); read at most every 10 s
+$script:temps = @{ cpu = $null; gpu = $null }; $script:tempsAt = [DateTime]::MinValue
+$script:nvsmi = $null
+function Get-Temps([switch]$Fresh) {
+	if (-not $Fresh -and ((Get-Date) - $script:tempsAt).TotalSeconds -lt 10) { return $script:temps }
+	$script:tempsAt = Get-Date
+	$gpu = $null; $cpu = $null
+	try {
+		if ($null -eq $script:nvsmi) {
+			$c = Get-Command nvidia-smi -ErrorAction SilentlyContinue
+			$script:nvsmi = if ($c) { $c.Source } elseif (Test-Path "$env:SystemRoot\System32\nvidia-smi.exe") { "$env:SystemRoot\System32\nvidia-smi.exe" } else { '' }
+		}
+		if ($script:nvsmi) {
+			$out = & $script:nvsmi --query-gpu=temperature.gpu --format=csv,noheader,nounits 2>$null
+			$vals = @($out | ForEach-Object { [int]($_.Trim()) } | Where-Object { $_ -gt 0 })
+			if ($vals.Count) { $gpu = ($vals | Measure-Object -Maximum).Maximum }
+		}
+	} catch {}
+	try {
+		$z = @(Get-CimInstance -ClassName Win32_PerfFormattedData_Counters_ThermalZoneInformation -ErrorAction Stop | ForEach-Object { [double]$_.HighPrecisionTemperature / 10 - 273.15 } | Where-Object { $_ -gt 5 -and $_ -lt 120 })
+		if ($z.Count) { $cpu = [Math]::Round(($z | Measure-Object -Maximum).Maximum) }
+	} catch {}
+	$script:temps = @{ cpu = $cpu; gpu = $gpu }
+	return $script:temps
+}
+
+# cool down: stop the macro, close Roblox, wait until the PC is cool enough, then start again (Natro reopens Roblox)
+$script:cool = $null
+function Write-Command([string]$action, [string]$text = '') {
+	if (-not (Test-Path $commandDir)) { New-Item -ItemType Directory -Path $commandDir | Out-Null }
+	$file = Join-Path $commandDir ('{0}.json' -f [DateTime]::UtcNow.Ticks)
+	[IO.File]::WriteAllText($file, (ConvertTo-Json -InputObject @{ action = $action; text = $text; id = ('dash{0}' -f [DateTime]::UtcNow.Ticks); time = (Get-UnixNow) } -Compress), $utf8)
+	Start-Sleep -Milliseconds 20
+}
+function Step-CoolDown {
+	if (-not $script:cool) { return }
+	$c = $script:cool
+	$now = Get-UnixNow
+	if ($c.phase -eq 'closing' -and $now -ge $c.since + 4) { Write-Command 'cmd' 'close Roblox'; $c.phase = 'cooling' }
+	if ($c.phase -ne 'cooling') { return }
+	$t = Get-Temps -Fresh
+	$c.temps = $t
+	$gpuOk = ($null -eq $t.gpu) -or ($t.gpu -le $c.gpu)
+	$cpuOk = ($null -eq $t.cpu) -or ($t.cpu -le $c.cpu)
+	$timedOut = $now -ge $c.since + $c.maxMin * 60
+	if (($gpuOk -and $cpuOk -and $now -ge $c.since + 60) -or $timedOut) {
+		Write-Log ("Cool down done ({0}), starting the macro" -f $(if ($timedOut) { 'time limit' } else { 'cool enough' }))
+		Write-Command 'start'
+		$script:cool = $null
+	}
+}
+
 # every ini key except secrets, by section, for the settings editor
 function Get-AllSettings {
 	$result = [ordered]@{}
@@ -297,6 +349,19 @@ function Invoke-Request($ctx) {
 			Send-Json $ctx @{ ok = $true; id = $id }
 			return
 		}
+		if ($req.HttpMethod -eq 'POST' -and $path -eq '/api/cooldown') {
+			if ($req.Headers['X-Natro'] -ne '1') { Send-Json $ctx @{ ok = $false; error = 'missing header' } 400; return }
+			$body = (New-Object IO.StreamReader($req.InputStream, $utf8)).ReadToEnd()
+			$o = $null; try { $o = ConvertFrom-Json $body } catch {}
+			if ($o -and $o.cancel) { $script:cool = $null; Write-Log 'Cool down cancelled'; Send-Json $ctx @{ ok = $true }; return }
+			$gpu = 60; $cpu = 70; $max = 30
+			try { if ($o.gpu) { $gpu = [Math]::Min(95, [Math]::Max(30, [int]$o.gpu)) }; if ($o.cpu) { $cpu = [Math]::Min(95, [Math]::Max(30, [int]$o.cpu)) }; if ($o.maxMin) { $max = [Math]::Min(240, [Math]::Max(2, [int]$o.maxMin)) } } catch {}
+			Write-Command 'stop'
+			$script:cool = @{ phase = 'closing'; since = (Get-UnixNow); gpu = $gpu; cpu = $cpu; maxMin = $max; temps = (Get-Temps -Fresh) }
+			Write-Log "Cool down started: GPU <= $gpu, CPU <= $cpu, at most $max min"
+			Send-Json $ctx @{ ok = $true }
+			return
+		}
 		if ($req.HttpMethod -eq 'POST' -and $path -eq '/api/import-settings') {
 			if ($req.Headers['X-Natro'] -ne '1') { Send-Json $ctx @{ ok = $false; error = 'missing header' } 400; return }
 			if ($req.ContentLength64 -le 0 -or $req.ContentLength64 -gt 20MB) { Send-Json $ctx @{ ok = $false; error = 'the file must be a zip of at most 20 MB' } 400; return }
@@ -316,7 +381,8 @@ function Invoke-Request($ctx) {
 				$live = Read-Shared (Join-Path $dataDir 'live.json')
 				if (-not $live) { $live = 'null' }
 				$alive = if (Test-ParentAlive) { 'true' } else { 'false' }
-				Send-Text $ctx 200 'application/json; charset=utf-8' ('{"now":' + (Get-UnixNow) + ',"alive":' + $alive + ',"battery":' + (Get-Battery) + ',"live":' + $live + '}')
+				$extra = ConvertTo-Json -InputObject @{ temps = (Get-Temps); cool = $script:cool } -Compress -Depth 4
+				Send-Text $ctx 200 'application/json; charset=utf-8' ('{"now":' + (Get-UnixNow) + ',"alive":' + $alive + ',"battery":' + (Get-Battery) + ',"pc":' + $extra + ',"live":' + $live + '}')
 			}
 			'/api/config' { Send-Json $ctx (Get-Config) }
 			'/api/update' { Send-Json $ctx (Get-UpdateInfo ($req.QueryString['refresh'] -eq '1')) }
@@ -507,6 +573,7 @@ try {
 		if ((Get-UnixNow) -ge $lastCheck + 5) {
 			$lastCheck = Get-UnixNow
 			if (-not (Test-ParentAlive)) { break }
+			try { Step-CoolDown } catch { Write-Log "Cool down: $($_.Exception.Message)" }
 		}
 		if ($pending.AsyncWaitHandle.WaitOne(1000)) {
 			$ctx = $null

@@ -43,6 +43,7 @@
 			<button class="icon-btn" id="menuBtn" type="button" aria-label="Show or hide the menu" title="Show or hide the menu"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM9 4v16"/></svg></button>
 			<div class="crumbs" id="crumbs"><span>Natro</span><span class="sep">/</span><span id="crumbGroup">Dashboard</span><span class="sep">/</span><b id="crumbPage">Overview</b></div>
 			<div class="top-right">
+				<a class="state bat" id="tempPill" href="#control" hidden title="PC temperatures, Cool down on Remote control"><svg viewBox="0 0 24 24"><path d="M10 14V5a2 2 0 1 1 4 0v9a4 4 0 1 1-4 0z"/></svg><span id="tempText"></span></a>
 				<div class="state bat" id="batPill" hidden><svg viewBox="0 0 24 24"><path d="M3 8h15v8H3zM20 11v2"/></svg><span id="batText"></span></div>
 				<div class="state" id="statePill"><span class="dot"></span><span id="stateText">Connecting…</span></div>
 				<div class="quick">
@@ -273,6 +274,16 @@
 					</div>
 					<p class="muted small">Keep and Replace answer Natro's amulet question. Replies show up below.</p>
 					<div class="reply-box" id="ctlReply"></div>
+				</div>
+				<div class="card">
+					<div class="card-head"><h2>Cool down</h2><span class="muted small" id="coolNow"></span></div>
+					<p class="muted small">Stops the macro, closes Roblox, waits until the PC is cool enough and then starts the macro again (Natro reopens Roblox).</p>
+					<div class="row">
+						<label class="small">GPU ≤ <input type="text" inputmode="numeric" id="coolGpu" value="60" style="width:56px"> °C</label>
+						<label class="small">CPU ≤ <input type="text" inputmode="numeric" id="coolCpu" value="70" style="width:56px"> °C</label>
+						<label class="small">at most <input type="text" inputmode="numeric" id="coolMax" value="30" style="width:56px"> min</label>
+					</div>
+					<div class="row"><button type="button" class="btn ok" id="coolGo">Cool down now</button><button type="button" class="btn danger" id="coolCancel" hidden>Cancel cool down</button><span class="small" id="coolState" role="status"></span></div>
 				</div>
 				<div class="card">
 					<div class="card-head"><h2>Update macro</h2><button type="button" class="ghost" id="updCheck">Check again</button></div>

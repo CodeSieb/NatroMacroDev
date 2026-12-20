@@ -112,6 +112,7 @@ async function loadLive() {
 		store.now = data.now;
 		store.alive = data.alive;
 		store.battery = data.battery || null;
+		store.pc = data.pc || null;
 		store.live = data.live;
 		store.online = true;
 	} catch (e) {
@@ -577,6 +578,7 @@ function renderLive() {
 	if (store.page === 'control') { renderUpdate(); renderWinSetup(); }
 	renderNow(st, recent);
 	renderGreeting(st);
+	renderTemps();
 	const bt = $('#batPill'), b = store.battery;
 	bt.hidden = !b;
 	if (b) { bt.className = `state bat ${b.plugged ? 'running' : b.percent <= 20 ? 'offline' : b.percent <= 40 ? 'paused' : ''}`; $('#batText').textContent = `${b.percent}%${b.plugged ? ' ⚡' : ''}`; bt.title = b.plugged ? 'Laptop plugged in' : 'Laptop on battery'; }
@@ -1143,6 +1145,7 @@ function renderStatusTable(st) {
 		['Roblox', !up || live.roblox === undefined ? badge('Unknown', 'plain') : live.roblox ? badge('Open', 'good') : badge('Closed', 'bad')],
 		['Discord', !up || !live.discord ? badge('Unknown', 'plain') : live.discord === 'off' ? badge('Off', 'plain') : badge(live.discord === 'bot' ? 'Bot' : 'Webhook', 'good')],
 		['Slash commands', !up || live.slash === undefined ? badge('Unknown', 'plain') : live.slash ? badge('Online', 'good') : badge('Off', 'plain')],
+		...(store.pc && store.pc.temps && (store.pc.temps.gpu != null || store.pc.temps.cpu != null) ? [['Temperatures', [['GPU', store.pc.temps.gpu], ['CPU', store.pc.temps.cpu]].filter(([, v]) => v != null).map(([k, v]) => badge(`${k} ${v}°C`, v >= 85 ? 'bad' : v >= 75 ? 'warn' : 'good')).join(' ')]] : []),
 		...(store.battery ? [['Laptop battery', badge(`${store.battery.percent}%${store.battery.plugged ? ' · plugged in' : ' · on battery'}`, store.battery.plugged ? 'good' : store.battery.percent <= 20 ? 'bad' : store.battery.percent <= 40 ? 'warn' : 'plain')]] : []),
 		['Dashboard', store.online ? badge(location.hostname === 'localhost' || location.hostname === '127.0.0.1' ? 'This PC' : 'Over the network', 'good') : badge('Offline', 'bad')],
 		['Version', updInfo && updInfo.installed ? `<code>${esc(String(updInfo.installed).slice(0, 7))}</code>${updInfo.latest && updInfo.latest.sha !== updInfo.installed ? ' <a href="#control" class="muted">update available</a>' : ''}` : '<span class="muted">–</span>']
@@ -1333,6 +1336,40 @@ document.addEventListener('click', async (e) => {
 	await runCmd('close Roblox', b.dataset.closeroblox);
 	b.disabled = false;
 });
+
+// temperatures in the top bar and the cool down card on Remote control
+function tempCls(v) { return v == null ? '' : v >= 85 ? 'offline' : v >= 75 ? 'paused' : 'running'; }
+function renderTemps() {
+	const t = (store.pc && store.pc.temps) || {}, pill = $('#tempPill');
+	const parts = [['GPU', t.gpu], ['CPU', t.cpu]].filter(([, v]) => v != null);
+	pill.hidden = !parts.length;
+	if (parts.length) {
+		const hi = Math.max(...parts.map(([, v]) => v));
+		pill.className = `state bat ${tempCls(hi)}`;
+		$('#tempText').textContent = parts.map(([k, v]) => `${k} ${v}°`).join(' · ');
+	}
+	const c = store.pc && store.pc.cool, box = $('#coolState');
+	if (!box) return;
+	$('#coolGo').hidden = !!c; $('#coolCancel').hidden = !c;
+	const now = $('#coolNow');
+	now.textContent = parts.length ? `Now: ${parts.map(([k, v]) => `${k} ${v}°C`).join(', ')}` : 'No temperatures from this PC (GPU needs an NVIDIA driver).';
+	if (!c) { box.textContent = ''; return; }
+	const mins = Math.floor((store.now - c.since) / 60);
+	box.innerHTML = c.phase === 'closing' ? 'Stopping the macro and closing Roblox…'
+		: `<b>Cooling down</b> for ${mins} min. Starts again at GPU ≤ ${c.gpu}°C and CPU ≤ ${c.cpu}°C, or after ${c.maxMin} min.`;
+}
+$('#coolGo').addEventListener('click', async () => {
+	if (!confirm('Stop the macro, close Roblox, and start again when the PC has cooled down?')) return;
+	const body = { gpu: +$('#coolGpu').value, cpu: +$('#coolCpu').value, maxMin: +$('#coolMax').value };
+	try { localStorage.setItem('natro-cool', JSON.stringify(body)); } catch (e) { /* private mode */ }
+	try { await api('/api/cooldown', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); } catch (e) { $('#coolState').textContent = 'Could not reach the dashboard server.'; }
+	loadLive();
+});
+$('#coolCancel').addEventListener('click', async () => {
+	try { await api('/api/cooldown', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cancel: true }) }); } catch (e) { /* offline */ }
+	loadLive();
+});
+try { const c = JSON.parse(localStorage.getItem('natro-cool') || 'null'); if (c) { $('#coolGpu').value = c.gpu; $('#coolCpu').value = c.cpu; $('#coolMax').value = c.maxMin; } } catch (e) { /* ignore */ }
 
 /* commands page */
 const CMD_CHIPS = ['help', 'planters', 'timers', 'quests', 'report', 'preset list', 'get FieldName1', 'screenshot', 'log'];

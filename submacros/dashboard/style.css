@@ -579,3 +579,4 @@ select option { background: var(--surface-solid); color: var(--text); }
 .quest .meta.giver { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
 .quest .meta .from b { color: var(--text); }
 .quest .meta .from.ok b { color: var(--good); }
+a.state { text-decoration: none; color: inherit; }
